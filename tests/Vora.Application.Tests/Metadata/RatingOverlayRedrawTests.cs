@@ -26,7 +26,8 @@ public class RatingOverlayRedrawTests
         Substitute.For<IReferenceRepository>(),
         new ReferenceWriteGate(),
         Options.Create(new StoragePathsOptions()),
-        Substitute.For<IPluginSettingsProvider>());
+        Substitute.For<IPluginSettingsProvider>(),
+        []);
 
     private static Movie Movie(decimal? rating1 = 7.4m, string? name1 = "TMDB", decimal? rating2 = null, string? name2 = null) => new()
     {

@@ -143,7 +143,7 @@ public class LocalImageSharpOverlayProvider(ILogger<LocalImageSharpOverlayProvid
         image.Mutate(x => x.Crop(new Rectangle(cropX, cropY, cropWidth, cropHeight)));
     }
 
-    private const string CacheKeyVersion = "v12-seasons-borrow-show-ratings";
+    private const string CacheKeyVersion = "v13-seasons-draw-the-librarys-rating-sources";
 
     // Derived from CacheKeyVersion's leading "vN" so a single bump (which authors
     // already do when the compositing output changes) both busts the cached files

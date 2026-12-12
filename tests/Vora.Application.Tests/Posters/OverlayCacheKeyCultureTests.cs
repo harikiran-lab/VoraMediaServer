@@ -60,7 +60,7 @@ public sealed class OverlayCacheKeyCultureTests : IDisposable
     public async Task An_overlay_keeps_the_file_name_it_has_always_had_on_a_server_without_a_language_set()
     {
         (await OverlayAddressAsync(CultureInfo.InvariantCulture))
-            .Should().Be($"/api/artwork/custom/{ItemId}_overlay_128671acc83a4782.jpg");
+            .Should().Be($"/api/artwork/custom/{ItemId}_overlay_34c9f80703239ff5.jpg");
     }
 
     [Theory]

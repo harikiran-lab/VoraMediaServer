@@ -23,7 +23,7 @@ public class StingerChangeTests
         var pluginSettings = Substitute.For<IPluginSettingsProvider>();
         pluginSettings.GetMetadataLanguageAsync().Returns("eng");
         _mapper = new MetadataMappingService(Substitute.For<IMediaRepository>(), Substitute.For<IMediaArtworkRepository>(), Substitute.For<IActorRepository>(),
-            Substitute.For<ICollectionRepository>(), Substitute.For<IReferenceRepository>(), new ReferenceWriteGate(), Options.Create(new StoragePathsOptions()), pluginSettings);
+            Substitute.For<ICollectionRepository>(), Substitute.For<IReferenceRepository>(), new ReferenceWriteGate(), Options.Create(new StoragePathsOptions()), pluginSettings, []);
     }
 
     private static Movie Movie(bool mid = false, bool post = false) => new()

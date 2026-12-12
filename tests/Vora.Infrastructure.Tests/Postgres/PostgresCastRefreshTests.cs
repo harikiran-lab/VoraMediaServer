@@ -50,7 +50,7 @@ public class PostgresCastRefreshTests(PostgresDatabase database) : IClassFixture
             var repository = new MediaRepository(NullLogger<MediaRepository>.Instance, db);
             var mapper = new MetadataMappingService(repository, Substitute.For<IMediaArtworkRepository>(), new ActorRepository(db),
                 Substitute.For<ICollectionRepository>(), Substitute.For<IReferenceRepository>(), new ReferenceWriteGate(),
-                Options.Create(new StoragePathsOptions()), Substitute.For<IPluginSettingsProvider>());
+                Options.Create(new StoragePathsOptions()), Substitute.For<IPluginSettingsProvider>(), []);
             var item = await repository.GetForMetadataSyncAsync(movie.Id) ?? throw new InvalidOperationException("The seeded movie is missing.");
 
             await mapper.ApplyTextMetadataAsync(item, new MetadataResult

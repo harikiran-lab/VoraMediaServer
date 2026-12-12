@@ -93,7 +93,7 @@ public sealed class ArtworkFilesStayInTheirFolderTests : IDisposable
         var pluginSettings = Substitute.For<IPluginSettingsProvider>();
         pluginSettings.GetMetadataLanguageAsync().Returns("eng");
         return new MetadataMappingService(_media, _mediaArtwork, Substitute.For<IActorRepository>(), _collections,
-            Substitute.For<IReferenceRepository>(), new ReferenceWriteGate(), Paths, pluginSettings);
+            Substitute.For<IReferenceRepository>(), new ReferenceWriteGate(), Paths, pluginSettings, []);
     }
 
     private MediaArtwork UploadedMediaArtwork(string name)

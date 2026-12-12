@@ -29,7 +29,7 @@ public class LocalArtworkSelectionTests
         var pluginSettings = Substitute.For<IPluginSettingsProvider>();
         pluginSettings.GetMetadataLanguageAsync().Returns("eng");
         _mapper = new MetadataMappingService(_repository, _artwork, Substitute.For<IActorRepository>(), Substitute.For<ICollectionRepository>(),
-            Substitute.For<IReferenceRepository>(), new ReferenceWriteGate(), Options.Create(new StoragePathsOptions()), pluginSettings);
+            Substitute.For<IReferenceRepository>(), new ReferenceWriteGate(), Options.Create(new StoragePathsOptions()), pluginSettings, []);
     }
 
     private static Movie Movie(bool preferLocalArtwork) => new()

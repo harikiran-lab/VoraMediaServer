@@ -351,7 +351,7 @@ public class MetadataFetchService : IMetadataFetchService
     {
         if (provider == null) return Task.FromResult<(decimal?, string?)>((null, null));
 
-        if (item is Episode && provider.ScoreComesWithMetadataFrom == MetadataProviderIdOf(item))
+        if (item is Season || (item is Episode && provider.ScoreComesWithMetadataFrom == MetadataProviderIdOf(item)))
         {
             var kept = storedName == provider.RatingSourceName ? stored : null;
             return Task.FromResult<(decimal?, string?)>((kept, provider.RatingSourceName));

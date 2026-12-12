@@ -36,6 +36,7 @@ public class MetadataMappingService : IMetadataMappingService
     private readonly ReferenceWriteGate _referenceGate;
     private readonly StoragePathsOptions _storagePaths;
     private readonly IPluginSettingsProvider _pluginSettings;
+    private readonly IEnumerable<IRatingsProvider> _ratingsProviders;
 
     public MetadataMappingService(
         IMediaRepository repository,
@@ -45,7 +46,8 @@ public class MetadataMappingService : IMetadataMappingService
         IReferenceRepository referenceRepository,
         ReferenceWriteGate referenceGate,
         IOptions<StoragePathsOptions> storagePaths,
-        IPluginSettingsProvider pluginSettings)
+        IPluginSettingsProvider pluginSettings,
+        IEnumerable<IRatingsProvider> ratingsProviders)
     {
         _repository = repository;
         _artworkRepository = artworkRepository;
@@ -55,6 +57,7 @@ public class MetadataMappingService : IMetadataMappingService
         _referenceGate = referenceGate;
         _storagePaths = storagePaths.Value;
         _pluginSettings = pluginSettings;
+        _ratingsProviders = ratingsProviders;
     }
 
     public async Task ApplyTextMetadataAsync(MediaItem item, MetadataResult metadata, bool forceOverride, string providerId, string providerName)
@@ -652,18 +655,33 @@ public class MetadataMappingService : IMetadataMappingService
 
                 season.LastMetadataRefresh = DateTime.UtcNow;
 
+                var seasonScore = parsedSeason.VoteAverage is > 0 ? (decimal)parsedSeason.VoteAverage.Value : (decimal?)null;
+
                 if (!season.IsLocked(nameof(season.ThirdPartyRating1)) || forceOverride)
                 {
-                    if (parsedSeason.VoteAverage.HasValue && parsedSeason.VoteAverage > 0)
-                    {
-                        season.ThirdPartyRating1 = (decimal)parsedSeason.VoteAverage.Value;
-                        season.ThirdPartyRating1Name = providerId == "tvdb_metadata" ? "TVDB" : "TMDB";
-                    }
+                    (season.ThirdPartyRating1, season.ThirdPartyRating1Name) = SeasonSlot(tvItem.Library?.ThirdPartyRating1ProviderId, providerId, seasonScore, season.ThirdPartyRating1, season.ThirdPartyRating1Name);
+                }
+                if (!season.IsLocked(nameof(season.ThirdPartyRating2)) || forceOverride)
+                {
+                    (season.ThirdPartyRating2, season.ThirdPartyRating2Name) = SeasonSlot(tvItem.Library?.ThirdPartyRating2ProviderId, providerId, seasonScore, season.ThirdPartyRating2, season.ThirdPartyRating2Name);
                 }
 
                 await _repository.UpdateMediaItemAsync(season);
             }
         }
+    }
+
+    private (decimal? Rating, string? Name) SeasonSlot(string? slotProviderId, string metadataProviderId, decimal? seasonScore, decimal? stored, string? storedName)
+    {
+        var provider = string.IsNullOrEmpty(slotProviderId) ? null : _ratingsProviders.FirstOrDefault(p => p.Id == slotProviderId);
+        if (provider == null) return (null, null);
+
+        if (provider.ScoreComesWithMetadataFrom == metadataProviderId && seasonScore.HasValue)
+        {
+            return (seasonScore, provider.RatingSourceName);
+        }
+
+        return storedName == provider.RatingSourceName ? (stored, storedName) : (null, null);
     }
 
     private void CleanupOrphanedOverlay(MediaItem item)
