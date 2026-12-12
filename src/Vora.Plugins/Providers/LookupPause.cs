@@ -25,5 +25,10 @@ internal sealed class LookupPause
         }
     }
 
+    public void Resume()
+    {
+        lock (_gate) _until = null;
+    }
+
     public static DateTime NextUtcMidnight() => DateTime.UtcNow.Date.AddDays(1);
 }

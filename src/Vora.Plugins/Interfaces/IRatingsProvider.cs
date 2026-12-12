@@ -12,5 +12,9 @@ public interface IRatingsProvider : IVoraPlugin
 
     string? ScoreComesWithMetadataFrom => null;
 
+    void ResumeLookups()
+    {
+    }
+
     Task<decimal?> FetchRatingAsync(string? imdbId, string? tmdbId, string? tvdbId, string mediaType, CancellationToken cancellationToken = default);
 }

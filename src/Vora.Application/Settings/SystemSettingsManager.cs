@@ -1,8 +1,10 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 using Vora.Application.Ai;
+using Vora.Application.Libraries;
 using Vora.Application.Media.Ai;
 using Vora.Application.Plugins.ViewModels;
 using Vora.Application.Settings.ViewModels;
+using Vora.Application.Tasks;
 using Vora.Application.Watchers;
 using Vora.Domain.Enums;
 using Vora.Plugins.Interfaces;
@@ -214,6 +216,29 @@ public class SystemSettingsManager : ISystemSettingsManager
         foreach (var kvp in settings)
         {
             await _settingsRepo.SetPluginSettingAsync(pluginId, kvp.Key, kvp.Value);
+        }
+
+        await AskRatingsProvidersAgainAsync(pluginId);
+    }
+
+    private async Task AskRatingsProvidersAgainAsync(string pluginId)
+    {
+        var providers = _plugins.OfType<IRatingsProvider>()
+            .Where(provider => provider.Id == pluginId || provider.SettingsFromPluginId == pluginId)
+            .ToList();
+        if (providers.Count == 0) return;
+
+        foreach (var provider in providers) provider.ResumeLookups();
+
+        var providerIds = providers.Select(provider => provider.Id).ToHashSet();
+        var libraries = await _serviceProvider.GetRequiredService<ILibraryRepository>().GetAllLibrariesAsync();
+        var taskQueue = _serviceProvider.GetRequiredService<ITaskQueueManager>();
+        foreach (var library in libraries)
+        {
+            if (providerIds.Contains(library.ThirdPartyRating1ProviderId ?? "") || providerIds.Contains(library.ThirdPartyRating2ProviderId ?? ""))
+            {
+                taskQueue.QueueRefreshLibraryRatings(library.Id);
+            }
         }
     }
 

@@ -28,6 +28,8 @@ public class OmdbImdbRatingsProvider : IRatingsProvider, IPluginConnectionTest
 
     public bool IsCurrentlyAvailable => !_lookups.Pause.IsPaused;
 
+    public void ResumeLookups() => _lookups.Pause.Resume();
+
     public OmdbImdbRatingsProvider(HttpClient httpClient, IServiceScopeFactory scopeFactory)
         : this(httpClient, scopeFactory, OmdbLookups.Shared)
     {
@@ -105,6 +107,8 @@ public class OmdbMetacriticRatingsProvider : IRatingsProvider
     public string RatingSourceName => OmdbLookups.MetacriticSource;
 
     public bool IsCurrentlyAvailable => !_lookups.Pause.IsPaused;
+
+    public void ResumeLookups() => _lookups.Pause.Resume();
 
     public OmdbMetacriticRatingsProvider(HttpClient httpClient, IServiceScopeFactory scopeFactory)
         : this(httpClient, scopeFactory, OmdbLookups.Shared)

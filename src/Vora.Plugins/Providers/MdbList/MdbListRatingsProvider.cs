@@ -39,6 +39,8 @@ public abstract class MdbListRatingsProvider : IRatingsProvider
 
     public bool IsCurrentlyAvailable => !_lookups.Pause.IsPaused;
 
+    public void ResumeLookups() => _lookups.Pause.Resume();
+
     public IEnumerable<PluginSettingDefinitionDto> GetSettingDefinitions() => new List<PluginSettingDefinitionDto>();
 
     public Task<decimal?> FetchRatingAsync(string? imdbId, string? tmdbId, string? tvdbId, string mediaType, CancellationToken cancellationToken = default) =>
