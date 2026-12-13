@@ -214,6 +214,28 @@ export const createDirectClient = (baseUrl: string, token?: string): AxiosInstan
     });
 };
 
+// A request that has to outlive the page: axios's request is cancelled when the
+// page is reloaded or closed, a keepalive fetch is not. Same address, token
+// and device headers as the server's client; the answer is not read.
+export function sendWhileLeaving(method: 'PUT' | 'POST', url: string, body: object, serverId?: string): void {
+    try {
+        const { baseUrl, server } = resolveClient(serverId);
+        const token = requestToken(server);
+        void fetch(`${baseUrl}${url}`, {
+            method,
+            keepalive: true,
+            headers: {
+                'Content-Type': 'application/json',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                ...deviceHeaders(),
+            },
+            body: JSON.stringify(body),
+        }).catch(() => { });
+    } catch {
+        return;
+    }
+}
+
 export const apiClient = {
     get: <T>(url: string, config?: VoraRequestConfig) => createServerClient(config?.serverId).get<T>(url, config),
     post: <T, D = unknown>(url: string, data?: D, config?: VoraRequestConfig) => createServerClient(config?.serverId).post<T>(url, data, config),

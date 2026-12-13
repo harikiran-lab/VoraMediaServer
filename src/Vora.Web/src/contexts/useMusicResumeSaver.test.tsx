@@ -3,7 +3,8 @@ import { renderHook } from '@testing-library/react';
 import type { PlayableMedia } from './usePlayer';
 
 const saveResume = vi.hoisted(() => vi.fn());
-vi.mock('../api/Music/musicService', () => ({ musicService: { saveResume } }));
+const saveResumeWhileLeaving = vi.hoisted(() => vi.fn());
+vi.mock('../api/Music/musicService', () => ({ musicService: { saveResume, saveResumeWhileLeaving } }));
 
 import { RESUME_SAVE_DELAY_MS, useMusicResumeSaver } from './useMusicResumeSaver';
 
@@ -40,6 +41,7 @@ describe('saving where a music queue stopped', () => {
         vi.useFakeTimers();
         position = 0;
         saveResume.mockReset().mockResolvedValue(undefined);
+        saveResumeWhileLeaving.mockReset();
     });
 
     afterEach(() => {
@@ -119,12 +121,13 @@ describe('saving where a music queue stopped', () => {
         expect(saveResume).toHaveBeenCalledTimes(1);
     });
 
-    it('sends what it was about to when the page goes away', () => {
+    it('sends what it was about to when the page goes away, in a request that outlives the page', () => {
         start();
 
         window.dispatchEvent(new Event('pagehide'));
 
-        expect(saveResume).toHaveBeenCalledTimes(1);
+        expect(saveResume).not.toHaveBeenCalled();
+        expect(saveResumeWhileLeaving).toHaveBeenCalledTimes(1);
     });
 
     it('sends what it was about to when it unmounts', () => {
@@ -220,7 +223,7 @@ describe('saving where a music queue stopped', () => {
 
             window.dispatchEvent(new Event('pagehide'));
 
-            expect(saveResume).toHaveBeenLastCalledWith(expect.objectContaining({ positionSeconds: 61 }), 's1');
+            expect(saveResumeWhileLeaving).toHaveBeenCalledWith(expect.objectContaining({ trackIds: ['a', 'b', 'c'], index: 0, positionSeconds: 61 }), 's1');
         });
 
         it('is not sent for radio, even after a queue that was saved', () => {
