@@ -19,7 +19,8 @@ interface CinematicBackdropProps {
     transitionKey?: string | number;
     className?: string;
     // Drawn over the artwork, inside the same masks: a trailer playing in
-    // place of the image.
+    // place of the image. The artwork's cross-fade between titles leaves it
+    // alone, so a trailer the next title shares plays on through the change.
     children?: ReactNode;
 }
 
@@ -68,18 +69,19 @@ export default function CinematicBackdrop({ src, intensity = 'detail', mask = 's
     const minHeight = fill ? undefined : intensity === 'detail' ? 540 : intensity === 'hero' ? 420 : 240;
 
     const art = (
-        <div
-            ref={containerRef}
-            className="absolute inset-0 will-change-transform"
-            style={{
-                transition: 'opacity 560ms var(--vora-ease-out, ease-out)',
-                opacity,
-                backgroundImage: currentSrc ? `url("${thumbUrl(currentSrc, intensity === 'hero' ? 1920 : 1280, 'backdrop')}")` : 'none',
-                backgroundSize: 'cover',
-                backgroundPosition: 'center 20%',
-                backgroundColor: mask === 'edge' ? 'transparent' : 'var(--vora-bg-sunken)',
-            }}
-        >
+        <div ref={containerRef} className="absolute inset-0 will-change-transform">
+            <div
+                data-testid="backdrop-art"
+                className="absolute inset-0"
+                style={{
+                    transition: 'opacity 560ms var(--vora-ease-out, ease-out)',
+                    opacity,
+                    backgroundImage: currentSrc ? `url("${thumbUrl(currentSrc, intensity === 'hero' ? 1920 : 1280, 'backdrop')}")` : 'none',
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center 20%',
+                    backgroundColor: mask === 'edge' ? 'transparent' : 'var(--vora-bg-sunken)',
+                }}
+            />
             {children}
         </div>
     );
