@@ -194,7 +194,7 @@ public class MusicResumeManagerTests
     public async Task A_playlist_point_is_a_playlist_tile_with_the_current_song_under_the_title()
     {
         var one = Song("One");
-        var two = Song("Two");
+        var two = Song("Two", "Nights");
         var playlist = Playlist("Road trip");
         Point(MusicPlaySource.Playlist, playlist.Id, 1, 5, one, two);
 
@@ -205,12 +205,25 @@ public class MusicResumeManagerTests
         tile.Title.Should().Be("Road trip");
         tile.Subtitle.Should().Be("Two");
         tile.TrackCount.Should().Be(12);
-        tile.ArtworkUrl.Should().Be("/cover.jpg");
+        tile.ArtworkUrl.Should().Be("/art/Nights.jpg");
         tile.Source.Should().Be(MusicPlaySource.Playlist);
         tile.SourceId.Should().Be(playlist.Id);
         tile.TrackIndex.Should().Be(1);
         tile.PlayedAt.Should().Be(_now.AddMinutes(-5));
         tile.Track.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_playlist_tile_keeps_its_own_cover_when_the_current_song_has_no_art()
+    {
+        var song = Song("Bare");
+        song.Album = new Album { Id = Guid.NewGuid(), Title = "Bare" };
+        var playlist = Playlist("Road trip");
+        Point(MusicPlaySource.Playlist, playlist.Id, 0, 5, song);
+
+        var tile = (await _manager.GetItemsAsync(_profileId, PlaylistAccessFilter.Unrestricted, 10)).Single();
+
+        tile.ArtworkUrl.Should().Be("/cover.jpg");
     }
 
     [Fact]

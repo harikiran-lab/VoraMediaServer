@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { type ArtistVM, type AlbumVM, type ArtistTrackVM, type MusicSource, type RadioSeed } from '../../../../api/Music/musicService';
 import PopularitySourceMark from '../../../../components/Media/PopularitySourceMark';
 import { popularitySourceName } from '../../../../components/Media/popularitySource';
@@ -15,6 +14,9 @@ import MediaCard from '../../../../components/Client/Primitives/MediaCard';
 import PopularityCount from '../../../../components/Media/PopularityCount';
 import { albumCaption } from './musicCaptions';
 import ArtistBiography from './ArtistBiography';
+import ListPlayButton from '../../../../components/Music/ListPlayButton';
+import type { MusicResumePoint } from '../../../../hooks/useMusicResumePoint';
+import { useNowPlaying, useScrollToPlaying } from '../../../../hooks/useNowPlaying';
 
 interface MusicArtistViewProps {
     isLoading: boolean;
@@ -34,7 +36,8 @@ interface MusicArtistViewProps {
     onEditAlbum: (album: AlbumVM) => void;
     updateNav: (next: MusicNavState) => void;
     currentArtistId: string | undefined;
-    resumeAction?: ReactNode;
+    resume?: MusicResumePoint | null;
+    onResume?: () => void;
 }
 
 export default function MusicArtistView({
@@ -55,10 +58,14 @@ export default function MusicArtistView({
     onEditAlbum,
     updateNav,
     currentArtistId,
-    resumeAction,
+    resume,
+    onResume,
 }: MusicArtistViewProps) {
+    const source: MusicSource | undefined = currentArtist ? { type: 'Artist', id: currentArtist.id } : undefined;
+    const nowPlaying = useNowPlaying(source);
+    const scrollToPlaying = useScrollToPlaying(nowPlaying);
     return (
-        <>
+        <div data-music-list="">
             {currentArtist && (() => {
                 // The header is a ~12:1 strip and no artwork is drawn that shape,
                 // so nothing can fill it edge to edge without being wrecked.
@@ -82,7 +89,7 @@ export default function MusicArtistView({
                 const titleImage = currentArtist.clearLogoUrl;
                 const hasArtwork = !!currentArtist.artworkUrl;
                 return (
-                    <div className="relative w-full rounded-lg overflow-hidden mb-6 border border-[var(--vora-border-subtle)] bg-[var(--vora-bg-sunken)]" style={{ minHeight: '13rem' }}>
+                    <div data-music-list-header="" className="relative w-full rounded-lg overflow-hidden mb-6 border border-[var(--vora-border-subtle)] bg-[var(--vora-bg-sunken)] md:sticky md:top-0 md:z-20" style={{ minHeight: '13rem' }}>
                         {ambient ? (
                             <img src={ambient} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-40" />
                         ) : (
@@ -169,18 +176,17 @@ export default function MusicArtistView({
                                     </ul>
                                 )}
                                 <div className="flex flex-wrap items-center gap-2">
-                                    {resumeAction}
                                     {albums.length > 0 && (
                                         <>
-                                            <button
-                                                type="button"
-                                                onClick={() => playArtist(false)}
+                                            <ListPlayButton
+                                                source={source}
+                                                resume={resume}
+                                                onPlay={() => { void playArtist(false); }}
+                                                onResume={onResume}
+                                                playLabel="Play Artist"
+                                                playTitle="Play every track from every album"
                                                 className="text-sm px-4 py-2 bg-[var(--vora-accent-500)] hover:bg-[var(--vora-accent-hover)] text-[var(--vora-accent-contrast)] font-bold rounded transition-colors cursor-pointer flex items-center gap-2"
-                                                title="Play every track from every album"
-                                            >
-                                                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
-                                                Play Artist
-                                            </button>
+                                            />
                                             <button
                                                 type="button"
                                                 onClick={() => playArtist(true)}
@@ -231,8 +237,9 @@ export default function MusicArtistView({
                                 key={t.id}
                                 track={t}
                                 position={idx + 1}
-                                onPlay={() => playArtistTrackList(topTracks, idx, currentArtist ? { type: 'Artist', id: currentArtist.id } : undefined)}
+                                onPlay={() => playArtistTrackList(topTracks, idx, source)}
                                 formatDuration={formatDuration}
+                                playing={t.id === nowPlaying.trackId ? { isPlaying: nowPlaying.isPlaying, rowRef: scrollToPlaying } : undefined}
                             />
                         ))}
                     </div>
@@ -330,6 +337,6 @@ export default function MusicArtistView({
                     )}
                 </>
             )}
-        </>
+        </div>
     );
 }

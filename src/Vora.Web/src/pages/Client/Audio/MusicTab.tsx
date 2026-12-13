@@ -38,7 +38,6 @@ import { useMusicResume } from './Music/useMusicResume';
 import { useResumeMusic } from '../../../hooks/useResumeMusic';
 import { useHideMusicResume } from '../../../hooks/useHideMusicResume';
 import { useMusicResumePoint } from '../../../hooks/useMusicResumePoint';
-import ResumeListButton from '../../../components/Music/ResumeListButton';
 import MusicArtistsGrid from './Music/MusicArtistsGrid';
 import MusicAlbumsView from './Music/MusicAlbumsView';
 import { trackSubtitle } from '../../../utils/trackSubtitle';
@@ -976,9 +975,8 @@ export default function MusicTab() {
                     onEditAlbum={(album) => setEditing({ kind: 'album', album })}
                     updateNav={updateNav}
                     currentArtistId={nav.artistId}
-                    resumeAction={artistResume && nav.artistId
-                        ? <ResumeListButton point={artistResume} onResume={() => resumeHere({ source: 'Artist', sourceId: nav.artistId })} />
-                        : null}
+                    resume={artistResume}
+                    onResume={() => resumeHere({ source: 'Artist', sourceId: nav.artistId })}
                 />
             )}
 
@@ -1123,9 +1121,8 @@ export default function MusicTab() {
                     playArtistTrackList={playArtistTrackList}
                     formatDuration={formatDuration}
                     onMissing={resetToRootView}
-                    resumeAction={moodResume && nav.mood
-                        ? <ResumeListButton point={moodResume} onResume={() => resumeHere({ source: 'Mood', sourceName: nav.mood })} />
-                        : null}
+                    resume={moodResume}
+                    onResume={() => resumeHere({ source: 'Mood', sourceName: nav.mood })}
                 />
             )}
 

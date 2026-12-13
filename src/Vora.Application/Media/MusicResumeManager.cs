@@ -89,6 +89,15 @@ public class MusicResumeManager(
                 item.Subtitle = current.Title;
                 item.ArtworkUrl = artist.ArtworkUrl ?? item.ArtworkUrl;
             }
+            else if (point.Source is MusicPlaySource.Playlist or MusicPlaySource.SmartPlaylist)
+            {
+                var songArt = MusicManager.ToArtistTrack(current, false).AlbumArtworkUrl;
+                if (songArt != null)
+                {
+                    item.ArtworkUrl = songArt;
+                    item.ArtworkUrls = new List<string>();
+                }
+            }
             else if (point.Source == MusicPlaySource.Mood)
             {
                 if (point.SourceName == null) continue;

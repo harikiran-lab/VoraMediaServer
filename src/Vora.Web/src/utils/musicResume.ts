@@ -68,3 +68,10 @@ export function resumeButtonText(point: { trackTitle: string; positionSeconds: n
     const start = resumeStart(point.positionSeconds);
     return start ? `Resume ${point.trackTitle} · ${clock(start)}` : `Resume ${point.trackTitle}`;
 }
+
+export type ListPlayState = 'pause' | 'unpause' | 'resume' | 'play';
+
+export function listPlayState(fromSource: boolean, isPlaying: boolean, hasResumePoint: boolean): ListPlayState {
+    if (fromSource) return isPlaying ? 'pause' : 'unpause';
+    return hasResumePoint ? 'resume' : 'play';
+}
