@@ -189,6 +189,7 @@ internal sealed class ContinueWatchingOracle(VoraDbContext context)
                         Type = "Episode",
                         PosterUrl = ep.ShowPosterUrl ?? ep.EpisodePosterUrl,
                         BackgroundUrl = ep.ShowBackgroundUrl ?? ep.EpisodeBackdrop,
+                        StillUrl = ep.EpisodePosterUrl,
                         ReleaseDate = ep.ReleaseDate,
                         ContentRating = ep.ShowContentRating,
                         Genres = ep.ShowGenres,

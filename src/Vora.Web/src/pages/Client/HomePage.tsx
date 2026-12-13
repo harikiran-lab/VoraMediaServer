@@ -22,6 +22,7 @@ import { mediaPath } from '../../utils/mediaPath';
 import { useDialog } from '../../dialogs';
 import { mediaMenuTarget } from '../../components/Media/ItemMenu/mediaItemMenu';
 import { useUnpinnedLibraryIds } from '../../layouts/sidebarItems';
+import { continueWatchingArt } from '../../utils/continueWatchingArt';
 
 type HomeTab = 'overview' | 'forYou' | 'watchlist' | 'collections' | 'playlists';
 
@@ -88,11 +89,15 @@ function ContinueWatchingRow({ profileId, serverId }: { profileId: string, serve
                 const percent = item.resumePositionSeconds && item.durationSeconds
                     ? Math.min(100, Math.max(0, (item.resumePositionSeconds / item.durationSeconds) * 100))
                     : 0;
+                const art = continueWatchingArt(item);
                 return (
                     <MediaRowItem key={item.id}>
                         <MediaCard
-                            item={item}
-                            imageUrl={item.posterUrl ?? item.backgroundUrl}
+                            item={{ ...item, wideTile: true }}
+                            imageUrl={art.imageUrl}
+                            imageFit={art.imageFit}
+                            shape="still"
+                            size="lg"
                             progressPercent={percent}
                             onClick={() => navigate(mediaPath(item, serverId))}
                             menu={mediaMenuTarget(item, serverId, { onChanged: () => fetchItems(true) })}

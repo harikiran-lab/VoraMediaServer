@@ -40,6 +40,9 @@ export interface PosterCaptionItem {
     // An episode drawn inside its own season, where the show and season are
     // already on the page and the corner chip numbers it.
     withinSeason?: boolean;
+    // An episode on a wide tile, as Continue Watching draws them: the show,
+    // then the numbering and the episode's title on one line.
+    wideTile?: boolean;
 }
 
 export interface PosterCaption {
@@ -101,6 +104,15 @@ export function posterCaption(item: PosterCaptionItem): PosterCaption {
             // last — when scanning a rail the title identifies the episode far
             // faster than "S1 · E5" does. Falls back to the named-season label
             // ("Specials · E3") when there's no numeric season.
+            if (item.wideTile) {
+                const numbering = item.seasonNumber != null && item.episodeNumber != null
+                    ? seasonEpisodeLabel(item.seasonNumber, item.episodeNumber, { endEpisodeNumber: item.endEpisodeNumber })
+                    : null;
+                return {
+                    title: item.tvShowTitle || item.title,
+                    lines: [dotJoin([numbering, item.tvShowTitle ? item.title : null])].filter((l): l is string => !!l),
+                };
+            }
             const seasonEp = item.seasonNumber != null && item.episodeNumber != null
                 ? seasonEpisodeLabel(item.seasonNumber, item.episodeNumber, { separator: ' · ' })
                 : dotJoin([seasonLabel(item), item.episodeNumber != null ? `E${item.episodeNumber}` : null]);

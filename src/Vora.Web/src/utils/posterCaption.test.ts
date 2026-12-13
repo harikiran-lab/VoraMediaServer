@@ -73,4 +73,15 @@ describe('posterCaption', () => {
         expect(posterCaption({ type: 'Track', title: 'Feel So Close', artistName: 'Calvin Harris', albumTitle: '18 Months', releaseDate: '2012-10-26' }))
             .toEqual({ title: 'Feel So Close', lines: ['Calvin Harris', '18 Months · 2012'] });
     });
+
+    it('episode on a wide tile: show, then S1 E3 · title on one line', () => {
+        const cap = posterCaption({ type: 'Episode', title: 'Jinchu', tvShowTitle: 'Shōgun', seasonNumber: 1, episodeNumber: 3, wideTile: true });
+        expect(cap.title).toBe('Shōgun');
+        expect(cap.lines).toEqual(['S1 E3 · Jinchu']);
+    });
+
+    it('double episode on a wide tile keeps its range', () => {
+        const cap = posterCaption({ type: 'Episode', title: 'Pilot', tvShowTitle: 'Lost', seasonNumber: 1, episodeNumber: 1, endEpisodeNumber: 2, wideTile: true });
+        expect(cap.lines).toEqual(['S1 E1-E2 · Pilot']);
+    });
 });

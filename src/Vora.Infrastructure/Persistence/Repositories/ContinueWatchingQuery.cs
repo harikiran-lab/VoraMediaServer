@@ -143,11 +143,13 @@ internal static class ContinueWatchingQuery
         )
         -- An episode's tile shows its show: the show's overview, artwork,
         -- rating and genres, with the episode's own artwork as the fallback.
+        -- Its own still travels apart, for clients that draw wide tiles.
         SELECT i."Id", i."MediaType" AS "Type", i."Title",
                CASE WHEN show."Id" IS NULL THEN i."SortTitle" END AS "SortTitle",
                coalesce(show."Overview", CASE WHEN show."Id" IS NULL THEN i."Overview" END) AS "Overview",
                coalesce(show."PosterUrl", i."PosterUrl") AS "PosterUrl",
                coalesce(show."BackgroundUrl", i."BackgroundUrl") AS "BackgroundUrl",
+               CASE WHEN i."MediaType" = 'Episode' THEN i."PosterUrl" END AS "StillUrl",
                i."ReleaseDate",
                CASE WHEN show."Id" IS NULL THEN i."ContentRating" ELSE show."ContentRating" END AS "ContentRating",
                ARRAY(SELECT g."Name" FROM "MediaItemGenres" mg JOIN "Genres" g ON g."Id" = mg."GenresId"
