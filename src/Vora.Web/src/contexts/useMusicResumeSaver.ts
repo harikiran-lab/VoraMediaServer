@@ -34,7 +34,7 @@ export function useMusicResumeSaver({ queue, queueIndex, isPlaying, isRadio, rea
     const readPositionRef = useRef(readPosition);
     useEffect(() => { readPositionRef.current = readPosition; }, [readPosition]);
 
-    const sendPending = useCallback(() => {
+    const sendPending = useCallback((leaving = false) => {
         window.clearTimeout(timer.current);
         timer.current = undefined;
         const next = pending.current;
@@ -45,7 +45,8 @@ export function useMusicResumeSaver({ queue, queueIndex, isPlaying, isRadio, rea
         const key = `${next.serverId ?? ''}|${musicResumeKey(next.save)}`;
         if (key === lastSent.current) return;
         lastSent.current = key;
-        void musicService.saveResume(next.save, next.serverId);
+        if (leaving) musicService.saveResumeWhileLeaving(next.save, next.serverId);
+        else void musicService.saveResume(next.save, next.serverId);
     }, []);
 
     const current = queue[queueIndex];
@@ -69,23 +70,24 @@ export function useMusicResumeSaver({ queue, queueIndex, isPlaying, isRadio, rea
         const positionSeconds = sameSong ? resumePosition(readPositionRef.current()) : 0;
         pending.current = { save: { ...snapshot, positionSeconds }, serverId };
         window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(sendPending, RESUME_SAVE_DELAY_MS);
+        timer.current = window.setTimeout(() => sendPending(), RESUME_SAVE_DELAY_MS);
     }, [queue, queueIndex, isPlaying, isRadio, currentSong, serverId, sendPending]);
 
     // Sends the last point at the given place in its song straight away: the
     // player is closing, or the page is going, and the element is about to be
     // gone. Nothing is left to send after it, so a later close cannot
-    // overwrite the place with 0.
-    const flush = useCallback((positionSeconds: number) => {
+    // overwrite the place with 0. As the page goes the save is sent so that it
+    // outlives the page, or a reload mid-song would lose the place.
+    const flush = useCallback((positionSeconds: number, leaving = false) => {
         const base = pending.current ?? lastSave.current;
         if (!base) return;
         pending.current = { save: { ...base.save, positionSeconds: resumePosition(positionSeconds) }, serverId: base.serverId };
-        sendPending();
+        sendPending(leaving);
         lastSave.current = null;
     }, [sendPending]);
 
     useEffect(() => {
-        const onPageHide = () => flush(readPositionRef.current());
+        const onPageHide = () => flush(readPositionRef.current(), true);
         window.addEventListener('pagehide', onPageHide);
         return () => {
             window.removeEventListener('pagehide', onPageHide);

@@ -1,4 +1,4 @@
-import { apiClient, getResponseStatus } from '../client';
+import { apiClient, getResponseStatus, sendWhileLeaving } from '../client';
 
 // Where an artist, album or song's listener and play figures came from, so the badge beside them names the right service.
 export type PopularitySource = 'ListenBrainz' | 'LastFm';
@@ -829,6 +829,13 @@ export const musicService = {
         } catch (err: unknown) {
             if (hasNoResumeEndpoint(err)) serversWithoutResume.add(resumeKey(serverId));
         }
+    },
+
+    // The last save as the page reloads or closes, which an ordinary request
+    // would not survive.
+    saveResumeWhileLeaving: (save: MusicResumeSave, serverId?: string): void => {
+        if (serversWithoutResume.has(resumeKey(serverId))) return;
+        sendWhileLeaving('PUT', '/music/resume', save, serverId);
     },
 
     // Takes one point off Continue Listening. Unlike a save it reports a
