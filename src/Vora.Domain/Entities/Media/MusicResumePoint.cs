@@ -11,6 +11,7 @@ public class MusicResumePoint
 
     public MusicPlaySource Source { get; set; }
     public Guid SourceId { get; set; }
+    public string? SourceName { get; set; }
 
     public List<Guid> TrackIds { get; set; } = new();
     public int TrackIndex { get; set; }

@@ -9,6 +9,7 @@ import { reorderListProps, reorderRowProps, type TouchReorder } from '../../../h
 import { useScrollIntoViewOnce } from '../../../hooks/useScrollIntoViewOnce';
 import type { MusicResumePoint } from '../../../hooks/useMusicResumePoint';
 import ResumeHereLabel from '../../../components/Music/ResumeHereLabel';
+import ResumeListButton from '../../../components/Music/ResumeListButton';
 
 // A music playlist laid out like an album: its own cover, name and length at
 // the top, and a numbered list where clicking a song plays from there.
@@ -37,6 +38,7 @@ interface MusicPlaylistViewProps {
     resume?: MusicResumePoint | null;
     focusResume?: boolean;
     onResume?: (index: number) => void;
+    onResumeQueue?: () => void;
 }
 
 const formatDuration = (s?: number): string => {
@@ -52,7 +54,7 @@ const formatTotal = (seconds: number): string => {
 
 export default function MusicPlaylistView({
     playlist, canEdit, headerActions, onPlay, onQueue, onRemove, draggedIndex, onDragStart, onDragOver, onDrop, touchReorder,
-    resume, focusResume = false, onResume,
+    resume, focusResume = false, onResume, onResumeQueue,
 }: MusicPlaylistViewProps) {
     const [menuFor, setMenuFor] = useState<number | null>(null);
     const tracks = playlist.items;
@@ -78,6 +80,7 @@ export default function MusicPlaylistView({
                     )}
                     <p className="mt-2 text-sm text-[var(--vora-text-muted)]">{summary}</p>
                     <div className="mt-4 flex flex-wrap items-center justify-center gap-3 sm:justify-start">
+                        {resume && onResumeQueue && <ResumeListButton point={resume} onResume={onResumeQueue} />}
                         {tracks.length > 0 && (
                             <>
                                 <button

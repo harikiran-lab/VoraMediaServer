@@ -101,7 +101,10 @@ export function useMusicResumeSaver({ queue, queueIndex, isPlaying, isRadio, rea
         lastSave.current = null;
         clearedSong.current = media.id;
         const source = media.musicSource;
-        void musicService.saveResume({ source: source?.type ?? 'None', sourceId: source?.id, trackIds: [], index: 0 }, media.serverId);
+        const save: MusicResumeSave = source?.type === 'Mood'
+            ? { source: 'Mood', sourceName: source.id, trackIds: [], index: 0 }
+            : { source: source?.type ?? 'None', sourceId: source?.id, trackIds: [], index: 0 };
+        void musicService.saveResume(save, media.serverId);
     }, []);
 
     return { clear, flush };

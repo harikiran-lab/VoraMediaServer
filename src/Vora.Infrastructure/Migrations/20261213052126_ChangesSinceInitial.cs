@@ -651,11 +651,17 @@ DELETE FROM ""StreamSessions"" WHERE ""ExtraId"" IS NOT NULL;");
 
             migrationBuilder.Sql(@"
 ALTER TABLE ""MusicResumePoints"" ADD COLUMN IF NOT EXISTS ""PositionSeconds"" double precision NOT NULL DEFAULT 0;");
+
+            migrationBuilder.Sql(@"
+ALTER TABLE ""MusicResumePoints"" ADD COLUMN IF NOT EXISTS ""SourceName"" character varying(128);");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql(@"
+ALTER TABLE ""MusicResumePoints"" DROP COLUMN IF EXISTS ""SourceName"";");
+
             migrationBuilder.Sql(@"
 ALTER TABLE ""MusicResumePoints"" DROP COLUMN IF EXISTS ""PositionSeconds"";");
 

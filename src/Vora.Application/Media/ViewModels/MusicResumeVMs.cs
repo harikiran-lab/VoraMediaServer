@@ -6,6 +6,7 @@ public class MusicResumeItemVM : RecentlyPlayedItemVM
 {
     public MusicPlaySource Source { get; set; }
     public Guid? SourceId { get; set; }
+    public string? SourceName { get; set; }
     public int TrackIndex { get; set; }
     public Guid TrackId { get; set; }
     public double PositionSeconds { get; set; }

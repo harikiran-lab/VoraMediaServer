@@ -115,10 +115,17 @@ export interface TrackVM {
 // playlist or a mix (AI playlists are mixes) once, and any other play as its song.
 export type MusicPlaySource = 'Album' | 'Playlist' | 'SmartPlaylist' | 'Mix';
 
+// What a queue was started from. A play is recorded only with the first four
+// (Recently Played and the play history); Artist and Mood exist for Continue
+// Listening, a mood's id being its name.
+export type MusicQueueSource = MusicPlaySource | 'Artist' | 'Mood';
+
 export interface MusicSource {
-    type: MusicPlaySource;
+    type: MusicQueueSource;
     id: string;
 }
+
+const RECORDED_SOURCES: ReadonlySet<MusicQueueSource> = new Set<MusicPlaySource>(['Album', 'Playlist', 'SmartPlaylist', 'Mix']);
 
 export type RecentlyPlayedKind = 'Track' | 'Playlist' | 'SmartPlaylist' | 'Mix';
 
@@ -137,11 +144,19 @@ export interface RecentlyPlayedItemVM {
     track?: ArtistTrackVM | null;
 }
 
-export type MusicResumeSource = MusicPlaySource | 'None';
+export type MusicResumeSource = MusicQueueSource | 'None';
+
+// Which Continue Listening point: a source and its id, or for a mood its name.
+export interface MusicResumeTarget {
+    source: MusicResumeSource;
+    sourceId?: string | null;
+    sourceName?: string | null;
+}
 
 export interface MusicResumeItemVM extends RecentlyPlayedItemVM {
     source: MusicResumeSource;
     sourceId?: string | null;
+    sourceName?: string | null;
     trackIndex: number;
     trackId?: string;
     positionSeconds?: number;
@@ -158,6 +173,7 @@ export interface MusicResumeQueueVM {
 export interface MusicResumeSave {
     source: MusicResumeSource;
     sourceId?: string;
+    sourceName?: string;
     trackIds: string[];
     index: number;
     positionSeconds?: number;
@@ -772,7 +788,7 @@ export const musicService = {
     },
 
     recordPlay: async (trackId: string, durationListenedSeconds: number, completed: boolean, serverId?: string, source?: MusicSource): Promise<RecordPlayResponse> => {
-        const body = source
+        const body = source && RECORDED_SOURCES.has(source.type)
             ? { durationListenedSeconds, completed, source: source.type, sourceId: source.id }
             : { durationListenedSeconds, completed };
         const response = await apiClient.post<RecordPlayResponse>(`/music/tracks/${trackId}/played`, body, { serverId });
@@ -793,9 +809,10 @@ export const musicService = {
         }
     },
 
-    getResumeQueue: async (source: MusicResumeSource, sourceId: string | undefined, serverId?: string): Promise<MusicResumeQueueVM | null> => {
+    getResumeQueue: async (source: MusicResumeSource, sourceId: string | undefined, serverId?: string, sourceName?: string): Promise<MusicResumeQueueVM | null> => {
         try {
-            const response = await apiClient.get<MusicResumeQueueVM>(`/music/resume/queue`, { params: { source, sourceId }, serverId });
+            const params = sourceName ? { source, sourceId, sourceName } : { source, sourceId };
+            const response = await apiClient.get<MusicResumeQueueVM>(`/music/resume/queue`, { params, serverId });
             return response.data;
         } catch (err: unknown) {
             if (getResponseStatus(err) === 404) return null;

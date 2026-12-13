@@ -235,4 +235,22 @@ describe('a playlist the profile stopped listening to', () => {
         expect(index).toBe(0);
         expect(startPosition).toBeUndefined();
     });
+
+    it('continues the saved queue from the Resume button', async () => {
+        mocks.getPlaylist.mockResolvedValue(playlist({ items: [track(1), track(2)], itemCount: 2 }));
+        mocks.getResumeQueue.mockResolvedValue({
+            source: 'Playlist', sourceId: 'p1', index: 1, positionSeconds: 95,
+            tracks: [{ id: 't2', title: 'Song 2', trackNumber: 2, isLiked: false }, { id: 't1', title: 'Song 1', trackNumber: 1, isLiked: false }],
+        });
+        renderPlaylist(host());
+
+        fireEvent.click(await screen.findByRole('button', { name: /Resume Song 1 · 1:35/ }));
+
+        await waitFor(() => expect(mocks.playQueue).toHaveBeenCalled());
+        const [queue, index, startPosition] = mocks.playQueue.mock.calls[0];
+        expect(queue.map((q: { id: string }) => q.id)).toEqual(['t2', 't1']);
+        expect(index).toBe(1);
+        expect(startPosition).toBe(95);
+    });
 });
+

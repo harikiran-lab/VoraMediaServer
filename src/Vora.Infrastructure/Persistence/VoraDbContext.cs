@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using System.Text.Json;
 using Vora.Application.Devices;
+using Vora.Application.Media;
 using Vora.Application.SmartLists;
 using Vora.Domain.Entities.Actors;
 using Vora.Domain.Entities.Collections;
@@ -386,6 +387,7 @@ public class VoraDbContext : DbContext
         {
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Source).HasConversion<int>();
+            entity.Property(e => e.SourceName).HasMaxLength(MusicResumeLimits.MaxSourceName);
             entity.Property(e => e.TrackIds)
                   .HasConversion(converters.GuidList)
                   .Metadata.SetValueComparer(converters.GuidListComparer);

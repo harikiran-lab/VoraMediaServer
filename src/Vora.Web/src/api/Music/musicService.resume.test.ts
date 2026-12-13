@@ -101,4 +101,13 @@ describe('Continue Listening calls', () => {
 
         await expect(musicService.hideResume('None', null, 'server-c')).rejects.toThrow('offline');
     });
+
+    it('asks for a mood queue by its name', async () => {
+        mocks.get.mockResolvedValue({ data: { source: 'Mood', index: 0, tracks: [] } });
+
+        await musicService.getResumeQueue('Mood', undefined, 'server-a', 'Chill');
+
+        expect(mocks.get).toHaveBeenCalledWith('/music/resume/queue', { params: { source: 'Mood', sourceId: undefined, sourceName: 'Chill' }, serverId: 'server-a' });
+    });
 });
+

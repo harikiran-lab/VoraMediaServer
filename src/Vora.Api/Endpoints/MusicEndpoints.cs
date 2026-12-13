@@ -708,6 +708,7 @@ public static class MusicEndpoints
     {
         public MusicPlaySource? Source { get; set; }
         public Guid? SourceId { get; set; }
+        public string? SourceName { get; set; }
         public List<Guid>? TrackIds { get; set; }
         public int Index { get; set; }
         public double? PositionSeconds { get; set; }
@@ -719,7 +720,7 @@ public static class MusicEndpoints
         if (profileId == null) return Results.Forbid();
         if (request.Source == null || request.TrackIds == null) return Results.BadRequest();
 
-        var outcome = await manager.SaveAsync(profileId.Value, request.Source.Value, request.SourceId, request.TrackIds, request.Index, request.PositionSeconds ?? 0);
+        var outcome = await manager.SaveAsync(profileId.Value, request.Source.Value, request.SourceId, request.SourceName, request.TrackIds, request.Index, request.PositionSeconds ?? 0);
         return outcome == MusicResumeSaveOutcome.Invalid ? Results.BadRequest() : Results.NoContent();
     }
 
@@ -731,11 +732,11 @@ public static class MusicEndpoints
         return Results.Ok(items);
     }
 
-    private static async Task<IResult> GetResumeQueueAsync([FromQuery] MusicPlaySource source, [FromQuery] Guid? sourceId, ClaimsPrincipal user, IMusicResumeManager manager)
+    private static async Task<IResult> GetResumeQueueAsync([FromQuery] MusicPlaySource source, [FromQuery] Guid? sourceId, [FromQuery] string? sourceName, ClaimsPrincipal user, IMusicResumeManager manager)
     {
         var profileId = user.GetProfileId();
         if (profileId == null) return Results.Forbid();
-        var queue = await manager.GetQueueAsync(profileId.Value, user.GetMusicAccessFilter(), source, sourceId);
+        var queue = await manager.GetQueueAsync(profileId.Value, user.GetMusicAccessFilter(), source, sourceId, sourceName);
         return queue == null ? Results.NotFound() : Results.Ok(queue);
     }
 

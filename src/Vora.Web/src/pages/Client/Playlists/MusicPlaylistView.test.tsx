@@ -165,7 +165,7 @@ describe('playlist covers', () => {
                     onDragOver={vi.fn()}
                     onDrop={vi.fn()}
                     touchReorder={noTouchReorder}
-                    resume={{ trackId: 't2', positionSeconds: 83 }}
+                    resume={{ trackId: 't2', trackTitle: 'Song 2', positionSeconds: 83 }}
                     focusResume={focusResume}
                     onResume={onResume}
                 />

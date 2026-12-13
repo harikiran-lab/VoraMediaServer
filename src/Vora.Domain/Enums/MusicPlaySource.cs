@@ -9,5 +9,7 @@ public enum MusicPlaySource
     Album = 1,
     Playlist = 2,
     SmartPlaylist = 3,
-    Mix = 4
+    Mix = 4,
+    Artist = 5,
+    Mood = 6
 }

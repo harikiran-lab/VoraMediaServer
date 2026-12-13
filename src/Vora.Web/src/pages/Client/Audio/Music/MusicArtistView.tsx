@@ -1,4 +1,5 @@
-import { type ArtistVM, type AlbumVM, type ArtistTrackVM, type RadioSeed } from '../../../../api/Music/musicService';
+import type { ReactNode } from 'react';
+import { type ArtistVM, type AlbumVM, type ArtistTrackVM, type MusicSource, type RadioSeed } from '../../../../api/Music/musicService';
 import PopularitySourceMark from '../../../../components/Media/PopularitySourceMark';
 import { popularitySourceName } from '../../../../components/Media/popularitySource';
 import MusicTrackRow from './MusicTrackRow';
@@ -21,7 +22,7 @@ interface MusicArtistViewProps {
     albums: AlbumVM[];
     tags: string[];
     topTracks: ArtistTrackVM[];
-    playArtistTrackList: (tracks: ArtistTrackVM[], startIndex: number) => void;
+    playArtistTrackList: (tracks: ArtistTrackVM[], startIndex: number, source?: MusicSource) => void;
     formatDuration: (seconds?: number) => string;
     similarArtists: ArtistVM[];
     coPlayedArtists: ArtistVM[];
@@ -33,6 +34,7 @@ interface MusicArtistViewProps {
     onEditAlbum: (album: AlbumVM) => void;
     updateNav: (next: MusicNavState) => void;
     currentArtistId: string | undefined;
+    resumeAction?: ReactNode;
 }
 
 export default function MusicArtistView({
@@ -53,6 +55,7 @@ export default function MusicArtistView({
     onEditAlbum,
     updateNav,
     currentArtistId,
+    resumeAction,
 }: MusicArtistViewProps) {
     return (
         <>
@@ -166,6 +169,7 @@ export default function MusicArtistView({
                                     </ul>
                                 )}
                                 <div className="flex flex-wrap items-center gap-2">
+                                    {resumeAction}
                                     {albums.length > 0 && (
                                         <>
                                             <button
@@ -227,7 +231,7 @@ export default function MusicArtistView({
                                 key={t.id}
                                 track={t}
                                 position={idx + 1}
-                                onPlay={() => playArtistTrackList(topTracks, idx)}
+                                onPlay={() => playArtistTrackList(topTracks, idx, currentArtist ? { type: 'Artist', id: currentArtist.id } : undefined)}
                                 formatDuration={formatDuration}
                             />
                         ))}

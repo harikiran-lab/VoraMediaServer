@@ -9,6 +9,7 @@ import { useHideMusicResume } from '../../hooks/useHideMusicResume';
 import { useResumeMusic } from '../../hooks/useResumeMusic';
 import { useSignalREvent } from '../../hooks/useSignalREvent';
 import { storeMusicNav } from '../../pages/Client/Audio/Music/storeMusicNav';
+import { resumeListNav } from '../../pages/Client/Audio/Music/musicNavState';
 import { albumCaption } from '../../pages/Client/Audio/Music/musicCaptions';
 import { albumCover } from '../../utils/albumCover';
 import { formatAiredAt } from '../../utils/dvrDisplay';
@@ -75,7 +76,7 @@ export default function SmartListRow({ list, serverId, excludeLibraryIds }: Smar
     };
 
     const openResumeList = (kind: ResumeList, id: string) => {
-        storeMusicNav({ view: kind === 'Playlist' ? 'playlist' : 'smartPlaylist', playlistId: id, focusResume: true });
+        storeMusicNav(resumeListNav(kind, id));
         navigate(serverId ? `/server/${serverId}/music` : '/music');
     };
 

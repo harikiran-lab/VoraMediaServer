@@ -2178,4 +2178,36 @@ public class PostgresMigrationHistoryTests(PostgresDatabase database) : IClassFi
         await using var again = legacy.NewContext();
         (await again.MusicResumePoints.AsNoTracking().SingleAsync(cancellationToken)).PositionSeconds.Should().Be(61.5);
     }
+
+    [Fact]
+    public async Task A_database_on_the_position_migration_keeps_its_resume_points_and_gains_mood_names()
+    {
+        Assert.SkipUnless(PostgresDatabase.IsConfigured, PostgresDatabase.SkipReason);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var legacy = new LegacyDatabase();
+        var songs = new List<Guid> { Guid.NewGuid(), Guid.NewGuid() };
+        await legacy.BuildPositionSecondsStateAsync(async db =>
+        {
+            var account = new User { Email = "andy@example.com", DisplayName = "Andy" };
+            var profile = new UserProfile { Name = "Andy", UserId = account.Id };
+            var point = new MusicResumePoint { ProfileId = profile.Id, Source = MusicPlaySource.Playlist, SourceId = Guid.NewGuid(), TrackIds = songs, TrackIndex = 1, PositionSeconds = 42 };
+            db.AddRange(account, profile, point);
+            await db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
+
+        await using (var before = legacy.NewContext())
+        {
+            (await before.Database.GetPendingMigrationsAsync(cancellationToken)).Should().Equal(MigrationHistoryTests.ChangesSinceInitial);
+            (await ColumnsAsync(before, "MusicResumePoints", cancellationToken)).Should().NotContain("SourceName").And.Contain("PositionSeconds");
+        }
+
+        await legacy.MigrateAsync(cancellationToken);
+
+        await using var after = legacy.NewContext();
+        (await after.Database.GetPendingMigrationsAsync(cancellationToken)).Should().BeEmpty();
+        var kept = await after.MusicResumePoints.AsNoTracking().SingleAsync(cancellationToken);
+        kept.TrackIds.Should().Equal(songs);
+        kept.PositionSeconds.Should().Be(42);
+        kept.SourceName.Should().BeNull();
+    }
 }

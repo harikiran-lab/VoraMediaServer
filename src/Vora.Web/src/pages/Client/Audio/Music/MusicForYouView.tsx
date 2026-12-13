@@ -21,7 +21,7 @@ import ContinueListeningRow from './ContinueListeningRow';
 import RecentlyPlayedRow, { type RecentlyPlayedSource } from './RecentlyPlayedRow';
 import { MadeForYouRow, MixRow } from './MixRow';
 import EmptyState from '../../../../components/Client/Primitives/EmptyState';
-import { type MusicNavState } from './musicNavState';
+import { resumeListNav, type MusicNavState } from './musicNavState';
 import { albumCaption, trackCaption } from './musicCaptions';
 import { albumCover } from '../../../../utils/albumCover';
 import PopularityCount from '../../../../components/Media/PopularityCount';
@@ -195,7 +195,7 @@ export default function MusicForYouView({
             <ContinueListeningRow
                 items={continueListening}
                 onResume={resumeListening}
-                onOpenList={(kind, id) => updateNav({ view: kind === 'Playlist' ? 'playlist' : 'smartPlaylist', playlistId: id, focusResume: true })}
+                onOpenList={(kind, id) => updateNav(resumeListNav(kind, id))}
                 onHide={hideListening}
             />
 

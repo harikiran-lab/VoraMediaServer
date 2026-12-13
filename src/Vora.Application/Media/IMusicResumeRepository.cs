@@ -10,11 +10,12 @@ public static class MusicResumeLimits
     public const int MaxAccepted = 1000;
     public const int LookBehind = 50;
     public const double MaxPositionSeconds = 86400;
+    public const int MaxSourceName = 128;
 }
 
 public interface IMusicResumeRepository
 {
-    Task SaveAsync(Guid profileId, MusicPlaySource source, Guid sourceId, IReadOnlyList<Guid> trackIds, int trackIndex, double positionSeconds);
+    Task SaveAsync(Guid profileId, MusicPlaySource source, Guid sourceId, string? sourceName, IReadOnlyList<Guid> trackIds, int trackIndex, double positionSeconds);
     Task RemoveAsync(Guid profileId, MusicPlaySource source, Guid sourceId);
     Task<List<MusicResumePoint>> GetAsync(Guid profileId, int limit);
     Task<MusicResumePoint?> GetAsync(Guid profileId, MusicPlaySource source, Guid sourceId);
