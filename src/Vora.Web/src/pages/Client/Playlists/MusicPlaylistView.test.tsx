@@ -1,11 +1,31 @@
-import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import MusicPlaylistView from './MusicPlaylistView';
 import PlaylistCover from '../../../components/Collections/PlaylistCover';
 import { playlistTileArt } from '../../../utils/playlistArt';
 import type { PlaylistDetailsVM, PlaylistItemVM } from '../../../api/Collections/playlistService';
 import type { TouchReorder } from '../../../hooks/useTouchReorder';
+import type { PlayableMedia } from '../../../contexts/usePlayer';
+
+const player = vi.hoisted(() => ({
+    currentMedia: null as PlayableMedia | null,
+    isPlaying: false,
+    togglePlayPause: vi.fn(),
+}));
+
+vi.mock('../../../contexts/usePlayer', () => ({ usePlayer: () => player }));
+
+const playing = (trackId: string, isPlaying: boolean, source = { type: 'Playlist' as const, id: 'p1' }) => {
+    player.currentMedia = { id: trackId, title: trackId, streamUrl: '', playbackContextType: 'Music', musicSource: source };
+    player.isPlaying = isPlaying;
+};
+
+beforeEach(() => {
+    player.currentMedia = null;
+    player.isPlaying = false;
+    player.togglePlayPause.mockReset();
+});
 
 const song = (n: number, overrides: Partial<PlaylistItemVM> = {}): PlaylistItemVM => ({
     id: `i${n}`, mediaItemId: `t${n}`, order: n, title: `Song ${n}`, type: 'Track',
@@ -202,6 +222,108 @@ describe('playlist covers', () => {
 
             expect(scrollIntoView).toHaveBeenCalledTimes(1);
             expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByText('Song 2').closest('li'));
+        });
+    });
+
+    describe('the song playing', () => {
+        const renderPlaylist = (extra: { onPlay?: (i: number, s: boolean) => void; onResumeQueue?: () => void; resume?: boolean } = {}) => render(
+            <MemoryRouter>
+                <MusicPlaylistView
+                    playlist={playlist({ items: [song(1), song(2), song(3)] })}
+                    canEdit={false}
+                    headerActions={null}
+                    onPlay={extra.onPlay ?? vi.fn()}
+                    onQueue={vi.fn()}
+                    onRemove={vi.fn()}
+                    draggedIndex={null}
+                    onDragStart={vi.fn()}
+                    onDragOver={vi.fn()}
+                    onDrop={vi.fn()}
+                    touchReorder={noTouchReorder}
+                    resume={extra.resume ? { trackId: 't2', trackTitle: 'Song 2', positionSeconds: 83 } : null}
+                    onResumeQueue={extra.onResumeQueue}
+                />
+            </MemoryRouter>,
+        );
+
+        it('carries a moving equalizer while it plays and a still one while paused', () => {
+            playing('t2', true);
+            const { rerender } = renderPlaylist();
+
+            const row = screen.getByText('Song 2').closest('li');
+            expect(row).toHaveAttribute('aria-current', 'true');
+            expect(screen.getByRole('img', { name: 'Playing' })).toHaveAttribute('data-playing', 'true');
+            expect(screen.getByText('Song 1').closest('li')).not.toHaveAttribute('aria-current');
+
+            playing('t2', false);
+            rerender(
+                <MemoryRouter>
+                    <MusicPlaylistView
+                        playlist={playlist({ items: [song(1), song(2), song(3)] })}
+                        canEdit={false}
+                        headerActions={null}
+                        onPlay={vi.fn()}
+                        onQueue={vi.fn()}
+                        onRemove={vi.fn()}
+                        draggedIndex={null}
+                        onDragStart={vi.fn()}
+                        onDragOver={vi.fn()}
+                        onDrop={vi.fn()}
+                        touchReorder={noTouchReorder}
+                    />
+                </MemoryRouter>,
+            );
+            expect(screen.getByRole('img', { name: 'Paused' })).toHaveAttribute('data-playing', 'false');
+        });
+
+        it('is scrolled to when it starts from this playlist, and not when it plays from elsewhere', () => {
+            const scrollIntoView = vi.fn();
+            Element.prototype.scrollIntoView = scrollIntoView;
+            vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 5000, 100, 40));
+
+            playing('t3', true, { type: 'Album', id: 'a1' });
+            renderPlaylist();
+            expect(scrollIntoView).not.toHaveBeenCalled();
+            cleanup();
+
+            playing('t3', true);
+            renderPlaylist();
+            expect(scrollIntoView).toHaveBeenCalledTimes(1);
+            expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByText('Song 3').closest('li'));
+            vi.restoreAllMocks();
+        });
+
+        it('turns the Play button into Pause while this playlist plays, and Resume while it is paused', () => {
+            const onPlay = vi.fn();
+            playing('t2', true);
+            renderPlaylist({ onPlay });
+
+            fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+            expect(player.togglePlayPause).toHaveBeenCalledTimes(1);
+            expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+            cleanup();
+
+            playing('t2', false);
+            renderPlaylist({ onPlay });
+            fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+            expect(player.togglePlayPause).toHaveBeenCalledTimes(2);
+            expect(onPlay).not.toHaveBeenCalled();
+        });
+
+        it('offers one Resume button for the place it was left, and Play when there is none', () => {
+            const onPlay = vi.fn();
+            const onResumeQueue = vi.fn();
+            renderPlaylist({ onPlay, onResumeQueue, resume: true });
+
+            expect(screen.getAllByRole('button', { name: /^Resume/ })).toHaveLength(1);
+            expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+            fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+            expect(onResumeQueue).toHaveBeenCalledTimes(1);
+            cleanup();
+
+            renderPlaylist({ onPlay, onResumeQueue });
+            fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+            expect(onPlay).toHaveBeenCalledWith(0, false);
         });
     });
 });

@@ -19,7 +19,9 @@ import ResumeHereLabel from '../../../components/Music/ResumeHereLabel';
 import { useMusicResumePoint, type MusicResumePoint } from '../../../hooks/useMusicResumePoint';
 import { useScrollIntoViewOnce } from '../../../hooks/useScrollIntoViewOnce';
 import { useResumeMusic } from '../../../hooks/useResumeMusic';
-import ResumeListButton from '../../../components/Music/ResumeListButton';
+import ListPlayButton from '../../../components/Music/ListPlayButton';
+import PlayingBars from '../../../components/Music/PlayingBars';
+import { useNowPlaying, useScrollToPlaying } from '../../../hooks/useNowPlaying';
 import { resumeStart } from '../../../utils/musicResume';
 
 // Hosted inside the Music tab, a smart playlist opens like a mix does: the tab
@@ -190,9 +192,13 @@ export default function SmartPlaylistDetailsPage({ host }: { host?: EmbeddedSmar
 
     return (
         <div className={host ? 'pb-16' : 'min-h-full pb-16'}>
-            <div className={host ? 'w-full' : 'mx-auto w-full max-w-6xl px-8 max-md:px-4 pt-12'}>
+            <div data-music-list="" className={host ? 'w-full' : 'mx-auto w-full max-w-6xl px-8 max-md:px-4 pt-12'}>
                 <SavedCopyBanner saved={host?.savedCopy} />
-                <div className="mb-8 flex items-end gap-6 pb-6" style={{ borderBottom: '1px solid var(--vora-border-subtle)' }}>
+                <div
+                    data-music-list-header=""
+                    className={`mb-8 flex items-end gap-6 pb-6 ${items.mediaType === 'Music' ? 'md:sticky md:top-0 md:z-20 md:bg-[var(--vora-bg-canvas)] md:pt-4' : ''}`}
+                    style={{ borderBottom: '1px solid var(--vora-border-subtle)' }}
+                >
                     <div className={`w-48 h-48 rounded shadow-[var(--vora-shadow-overlay)] flex items-center justify-center ${heroGradient} flex-shrink-0 relative overflow-hidden`}>
                         {detail.artworkUrl
                             ? <img src={detail.artworkUrl} alt="" className="w-full h-full object-cover" />
@@ -205,13 +211,18 @@ export default function SmartPlaylistDetailsPage({ host }: { host?: EmbeddedSmar
                         {detail.description && <p className="text-[var(--vora-text-muted)] mt-2">{detail.description}</p>}
                         <div className="text-sm text-[var(--vora-text-muted)] mt-3">{itemCount} {itemLabel} · auto-updates as your library changes</div>
                         <div className="flex flex-wrap gap-3 mt-4">
-                            {resumePoint && id && (
-                                <ResumeListButton
-                                    point={resumePoint}
-                                    onResume={() => { resumeMusic({ source: 'SmartPlaylist', sourceId: id }).catch(err => console.error('Failed to continue listening', err)); }}
+                            {items.mediaType === 'Music' ? (
+                                <ListPlayButton
+                                    source={id ? { type: 'SmartPlaylist', id } : undefined}
+                                    resume={resumePoint}
+                                    onPlay={() => handlePlay(0)}
+                                    onResume={() => { if (id) resumeMusic({ source: 'SmartPlaylist', sourceId: id }).catch(err => console.error('Failed to continue listening', err)); }}
+                                    disabled={itemCount === 0}
+                                    className="flex items-center gap-2 px-6 py-2 bg-[var(--vora-accent-500)] hover:bg-[var(--vora-accent-hover)] text-[var(--vora-accent-contrast)] font-bold rounded shadow-[var(--vora-shadow-lg)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 />
+                            ) : (
+                                <button onClick={() => handlePlay(0)} disabled={itemCount === 0} className="px-6 py-2 bg-[var(--vora-accent-500)] hover:bg-[var(--vora-accent-hover)] text-[var(--vora-accent-contrast)] font-bold rounded shadow-[var(--vora-shadow-lg)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">{playLabel}</button>
                             )}
-                            <button onClick={() => handlePlay(0)} disabled={itemCount === 0} className="px-6 py-2 bg-[var(--vora-accent-500)] hover:bg-[var(--vora-accent-hover)] text-[var(--vora-accent-contrast)] font-bold rounded shadow-[var(--vora-shadow-lg)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">{playLabel}</button>
                             {showShuffleBtn && (
                                 <button onClick={handleShuffle} disabled={itemCount === 0} className="px-4 py-2 bg-[var(--vora-bg-sunken)] hover:bg-[var(--vora-bg-raised)] text-[var(--vora-text-primary)] font-bold rounded cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">🔀 Shuffle</button>
                             )}
@@ -244,6 +255,7 @@ export default function SmartPlaylistDetailsPage({ host }: { host?: EmbeddedSmar
                 ) : items.mediaType === 'Music' && items.tracks ? (
                     <MusicTable
                         tracks={items.tracks}
+                        playlistId={id}
                         onPlay={handlePlay}
                         formatDuration={formatDuration}
                         resume={resumePoint}
@@ -272,6 +284,7 @@ export default function SmartPlaylistDetailsPage({ host }: { host?: EmbeddedSmar
 
 interface MusicTableProps {
     tracks: ArtistTrackVM[];
+    playlistId: string | undefined;
     onPlay: (i: number) => void;
     formatDuration: (s?: number) => string;
     resume: MusicResumePoint | null;
@@ -279,9 +292,11 @@ interface MusicTableProps {
     onResume: (i: number) => void;
 }
 
-function MusicTable({ tracks, onPlay, formatDuration, resume, focusResume, onResume }: MusicTableProps) {
+function MusicTable({ tracks, playlistId, onPlay, formatDuration, resume, focusResume, onResume }: MusicTableProps) {
     const resumeIndex = resume ? tracks.findIndex(t => t.id === resume.trackId) : -1;
     const scrollToResume = useScrollIntoViewOnce(focusResume);
+    const nowPlaying = useNowPlaying(playlistId ? { type: 'SmartPlaylist', id: playlistId } : undefined);
+    const scrollToPlaying = useScrollToPlaying(nowPlaying);
     return (
         <div className="bg-[var(--vora-bg-canvas)]/40 border border-[var(--vora-border-subtle)] rounded overflow-hidden">
             <table className="w-full text-sm">
@@ -294,20 +309,25 @@ function MusicTable({ tracks, onPlay, formatDuration, resume, focusResume, onRes
                     </tr>
                 </thead>
                 <tbody>
-                    {tracks.map((t, idx) => (
+                    {tracks.map((t, idx) => {
+                        const isCurrent = t.id === nowPlaying.trackId;
+                        return (
                         <tr
                             key={t.id}
-                            ref={idx === resumeIndex ? scrollToResume : undefined}
-                            aria-current={idx === resumeIndex ? 'true' : undefined}
-                            className={`vora-row-interactive border-b cursor-pointer ${idx === resumeIndex ? 'border-[var(--vora-accent-500)]' : 'border-[var(--vora-border-subtle)]'}`}
+                            ref={element => {
+                                if (idx === resumeIndex) scrollToResume(element);
+                                if (isCurrent) scrollToPlaying(element);
+                            }}
+                            aria-current={isCurrent || idx === resumeIndex ? 'true' : undefined}
+                            className={`vora-row-interactive border-b cursor-pointer ${idx === resumeIndex || isCurrent ? 'border-[var(--vora-accent-500)]' : 'border-[var(--vora-border-subtle)]'} ${isCurrent ? 'bg-[color-mix(in_srgb,var(--vora-accent-500)_10%,transparent)]' : ''}`}
                             onClick={() => { if (idx === resumeIndex) onResume(idx); else onPlay(idx); }}
                         >
-                            <td className="px-3 py-2 text-[var(--vora-text-muted)]">{idx + 1}</td>
+                            <td className="px-3 py-2 text-[var(--vora-text-muted)]">{isCurrent ? <PlayingBars playing={nowPlaying.isPlaying} /> : idx + 1}</td>
                             <td className="px-3 py-2">
                                 <div className="flex items-center gap-3">
                                     {t.albumArtworkUrl ? <img src={t.albumArtworkUrl} alt="" className="w-9 h-9 rounded object-cover flex-shrink-0" /> : <div className="w-9 h-9 rounded bg-[var(--vora-bg-sunken)] flex-shrink-0" />}
                                     <div className="min-w-0">
-                                        <div className="text-[var(--vora-text-primary)] truncate">{t.title}</div>
+                                        <div className={`truncate ${isCurrent ? 'font-semibold text-[var(--vora-accent-text)]' : 'text-[var(--vora-text-primary)]'}`}>{t.title}</div>
                                         <div className="text-xs text-[var(--vora-text-muted)] truncate">{t.artist ?? ''}</div>
                                         {idx === resumeIndex && resume && <ResumeHereLabel positionSeconds={resume.positionSeconds} />}
                                     </div>
@@ -316,7 +336,8 @@ function MusicTable({ tracks, onPlay, formatDuration, resume, focusResume, onRes
                             <td className="px-3 py-2 hidden md:table-cell text-[var(--vora-text-muted)] truncate max-w-[280px]" title={t.albumTitle ?? ''}>{t.albumTitle ?? '—'}</td>
                             <td className="px-3 py-2 hidden md:table-cell text-right text-[var(--vora-text-muted)] font-mono">{formatDuration(t.durationSeconds)}</td>
                         </tr>
-                    ))}
+                        );
+                    })}
                 </tbody>
             </table>
         </div>

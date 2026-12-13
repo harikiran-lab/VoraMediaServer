@@ -9,7 +9,9 @@ import { reorderListProps, reorderRowProps, type TouchReorder } from '../../../h
 import { useScrollIntoViewOnce } from '../../../hooks/useScrollIntoViewOnce';
 import type { MusicResumePoint } from '../../../hooks/useMusicResumePoint';
 import ResumeHereLabel from '../../../components/Music/ResumeHereLabel';
-import ResumeListButton from '../../../components/Music/ResumeListButton';
+import ListPlayButton from '../../../components/Music/ListPlayButton';
+import PlayingBars from '../../../components/Music/PlayingBars';
+import { useNowPlaying, useScrollToPlaying } from '../../../hooks/useNowPlaying';
 
 // A music playlist laid out like an album: its own cover, name and length at
 // the top, and a numbered list where clicking a song plays from there.
@@ -60,6 +62,8 @@ export default function MusicPlaylistView({
     const tracks = playlist.items;
     const resumeIndex = resume ? tracks.findIndex(t => t.mediaItemId === resume.trackId) : -1;
     const scrollToResume = useScrollIntoViewOnce(focusResume);
+    const nowPlaying = useNowPlaying({ type: 'Playlist', id: playlist.id });
+    const scrollToPlaying = useScrollToPlaying(nowPlaying);
     const totalSeconds = tracks.reduce((sum, t) => sum + (t.durationSeconds ?? 0), 0);
     const summary = [
         `${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}`,
@@ -67,8 +71,8 @@ export default function MusicPlaylistView({
     ].filter(Boolean).join(' • ');
 
     return (
-        <>
-            <div className="mb-10 flex flex-col items-center gap-6 sm:flex-row sm:items-end">
+        <div data-music-list="">
+            <div data-music-list-header="" className="mb-10 flex flex-col items-center gap-6 sm:flex-row sm:items-end md:sticky md:top-0 md:z-20 md:mb-6 md:border-b md:border-[var(--vora-border-subtle)] md:bg-[var(--vora-bg-canvas)] md:py-4">
                 <div className="w-44 shrink-0 sm:w-56">
                     <PlaylistCover imageUrl={playlist.imageUrl} posterUrls={playlist.posterUrls} shape="square" />
                 </div>
@@ -80,17 +84,15 @@ export default function MusicPlaylistView({
                     )}
                     <p className="mt-2 text-sm text-[var(--vora-text-muted)]">{summary}</p>
                     <div className="mt-4 flex flex-wrap items-center justify-center gap-3 sm:justify-start">
-                        {resume && onResumeQueue && <ResumeListButton point={resume} onResume={onResumeQueue} />}
                         {tracks.length > 0 && (
                             <>
-                                <button
-                                    type="button"
-                                    onClick={() => onPlay(0, false)}
+                                <ListPlayButton
+                                    source={{ type: 'Playlist', id: playlist.id }}
+                                    resume={resume}
+                                    onPlay={() => onPlay(0, false)}
+                                    onResume={onResumeQueue}
                                     className="vora-button-primary flex cursor-pointer items-center gap-2 rounded px-5 py-2 text-sm font-bold"
-                                >
-                                    <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
-                                    Play
-                                </button>
+                                />
                                 <button
                                     type="button"
                                     onClick={() => onPlay(0, true)}
@@ -120,7 +122,9 @@ export default function MusicPlaylistView({
                 </div>
             ) : (
                 <ol {...reorderListProps} className="space-y-1">
-                    {tracks.map((track, index) => (
+                    {tracks.map((track, index) => {
+                        const isCurrent = track.mediaItemId === nowPlaying.trackId;
+                        return (
                         <li
                             key={track.id}
                             {...reorderRowProps(index)}
@@ -129,10 +133,13 @@ export default function MusicPlaylistView({
                             onDragStart={canEdit ? e => onDragStart(e, index) : undefined}
                             onDragOver={canEdit ? onDragOver : undefined}
                             onDrop={canEdit ? e => onDrop(e, index) : undefined}
-                            ref={index === resumeIndex ? scrollToResume : undefined}
+                            ref={element => {
+                                if (index === resumeIndex) scrollToResume(element);
+                                if (isCurrent) scrollToPlaying(element);
+                            }}
                             onClick={() => { if (index === resumeIndex && onResume) onResume(index); else onPlay(index, false); }}
-                            aria-current={index === resumeIndex ? 'true' : undefined}
-                            className={`vora-row-interactive group flex cursor-pointer items-center gap-3 rounded border p-2 transition-all max-md:gap-2 max-md:px-1 ${index === resumeIndex ? 'border-[var(--vora-accent-500)]' : 'border-transparent'} ${draggedIndex === index ? 'opacity-50' : ''}`}
+                            aria-current={isCurrent || index === resumeIndex ? 'true' : undefined}
+                            className={`vora-row-interactive group flex cursor-pointer items-center gap-3 rounded border p-2 transition-all max-md:gap-2 max-md:px-1 ${index === resumeIndex || isCurrent ? 'border-[var(--vora-accent-500)]' : 'border-transparent'} ${isCurrent ? 'bg-[color-mix(in_srgb,var(--vora-accent-500)_10%,transparent)]' : ''} ${draggedIndex === index ? 'opacity-50' : ''}`}
                         >
                             {canEdit && (
                                 <span
@@ -144,14 +151,14 @@ export default function MusicPlaylistView({
                                     <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h16M4 16h16" /></svg>
                                 </span>
                             )}
-                            <div className="w-6 shrink-0 text-right text-sm tabular-nums text-[var(--vora-text-muted)] group-hover:text-[var(--vora-accent-text)] sm:w-8">
-                                {index + 1}
+                            <div className="flex w-6 shrink-0 justify-end text-sm tabular-nums text-[var(--vora-text-muted)] group-hover:text-[var(--vora-accent-text)] sm:w-8">
+                                {isCurrent ? <PlayingBars playing={nowPlaying.isPlaying} /> : index + 1}
                             </div>
                             <div className="h-10 w-10 shrink-0 overflow-hidden rounded border border-[var(--vora-border-subtle)] bg-[var(--vora-bg-canvas)]">
                                 {track.albumArtworkUrl && <img src={track.albumArtworkUrl} alt="" className="h-full w-full object-cover" />}
                             </div>
                             <div className="min-w-0 flex-1">
-                                <div className="flex min-w-0 items-center gap-2 text-sm text-[var(--vora-text-primary)]">
+                                <div className={`flex min-w-0 items-center gap-2 text-sm ${isCurrent ? 'font-semibold text-[var(--vora-accent-text)]' : 'text-[var(--vora-text-primary)]'}`}>
                                     <span className="truncate">{track.title}</span>
                                     <ContentRatingBadge rating={track.contentRating} />
                                 </div>
@@ -200,9 +207,10 @@ export default function MusicPlaylistView({
                                 </button>
                             )}
                         </li>
-                    ))}
+                        );
+                    })}
                 </ol>
             )}
-        </>
+        </div>
     );
 }

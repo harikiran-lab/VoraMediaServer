@@ -244,7 +244,9 @@ describe('a playlist the profile stopped listening to', () => {
         });
         renderPlaylist(host());
 
-        fireEvent.click(await screen.findByRole('button', { name: /Resume Song 1 · 1:35/ }));
+        const resume = await screen.findByRole('button', { name: 'Resume' });
+        expect(resume).toHaveAttribute('title', 'Resume Song 1 · 1:35');
+        fireEvent.click(resume);
 
         await waitFor(() => expect(mocks.playQueue).toHaveBeenCalled());
         const [queue, index, startPosition] = mocks.playQueue.mock.calls[0];

@@ -14,6 +14,13 @@ vi.mock('../../../../api/Music/musicService', () => ({
 }));
 vi.mock('../../../../components/Collections/AddToPlaylistButton', () => ({ default: () => null }));
 
+const player = vi.hoisted(() => ({
+    currentMedia: null as { id: string; playbackContextType: string; musicSource?: { type: string; id: string } } | null,
+    isPlaying: false,
+    togglePlayPause: vi.fn(),
+}));
+vi.mock('../../../../contexts/usePlayer', () => ({ usePlayer: () => player }));
+
 const song = (id: string, title: string): ArtistTrackVM => ({
     id,
     title,
@@ -25,7 +32,7 @@ const song = (id: string, title: string): ArtistTrackVM => ({
 
 const page = (tracks: ArtistTrackVM[], totalCount = tracks.length): MoodTracksVM => ({ mood: 'chill', name: 'Chill', totalCount, tracks });
 
-const renderMood = (overrides: { isShuffled?: boolean } = {}) => {
+const renderMood = (overrides: { isShuffled?: boolean; resume?: { trackId: string; trackTitle: string; positionSeconds: number }; onResume?: () => void } = {}) => {
     const props = {
         playArtistTrackList: vi.fn(),
         toggleShuffle: vi.fn(),
@@ -36,6 +43,8 @@ const renderMood = (overrides: { isShuffled?: boolean } = {}) => {
             mood="chill"
             refreshKey={0}
             isShuffled={overrides.isShuffled ?? false}
+            resume={overrides.resume}
+            onResume={overrides.onResume}
             formatDuration={() => '3:00'}
             {...props}
         />,
@@ -44,7 +53,37 @@ const renderMood = (overrides: { isShuffled?: boolean } = {}) => {
 };
 
 describe('MusicMoodView', () => {
-    beforeEach(() => Object.values(mocks).forEach(m => m.mockReset()));
+    beforeEach(() => {
+        Object.values(mocks).forEach(m => m.mockReset());
+        player.currentMedia = null;
+        player.isPlaying = false;
+        player.togglePlayPause.mockReset();
+    });
+
+    it('marks the song playing from this mood and offers Pause instead of Play', async () => {
+        mocks.getMoodTracks.mockResolvedValue(page([song('t1', 'Teardrop'), song('t2', 'Roads')]));
+        player.currentMedia = { id: 't2', playbackContextType: 'Music', musicSource: { type: 'Mood', id: 'chill' } };
+        player.isPlaying = true;
+        renderMood();
+
+        const roads = await screen.findByText('Roads');
+        expect(roads.closest('[aria-current]')).not.toBeNull();
+        expect(screen.getByRole('img', { name: 'Playing' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        expect(player.togglePlayPause).toHaveBeenCalledTimes(1);
+    });
+
+    it('continues where the mood was left from the one Resume button', async () => {
+        mocks.getMoodTracks.mockResolvedValue(page([song('t1', 'Teardrop'), song('t2', 'Roads')]));
+        const onResume = vi.fn();
+        const { playArtistTrackList } = renderMood({ resume: { trackId: 't2', trackTitle: 'Roads', positionSeconds: 80 }, onResume });
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Resume' }));
+
+        expect(onResume).toHaveBeenCalledTimes(1);
+        expect(playArtistTrackList).not.toHaveBeenCalled();
+        expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+    });
 
     it('lists the mood with how many songs have it, most listened first', async () => {
         mocks.getMoodTracks.mockResolvedValue(page([song('t1', 'Teardrop'), song('t2', 'Roads')], 1234));

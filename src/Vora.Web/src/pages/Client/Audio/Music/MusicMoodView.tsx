@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
 import { musicService, type ArtistTrackVM, type MoodTracksVM, type MusicSource } from '../../../../api/Music/musicService';
 import { ShuffleIcon } from '../../../../components/Client/Primitives/ActionIcons';
 import BrowseTile from './BrowseTile';
 import MusicTrackRow from './MusicTrackRow';
+import ListPlayButton from '../../../../components/Music/ListPlayButton';
+import type { MusicResumePoint } from '../../../../hooks/useMusicResumePoint';
+import { useNowPlaying, useScrollToPlaying } from '../../../../hooks/useNowPlaying';
 
 const MOOD_PAGE_SIZE = 100;
 const MOOD_SHUFFLE_SIZE = 100;
@@ -17,7 +19,8 @@ interface MusicMoodViewProps {
     playArtistTrackList: (tracks: ArtistTrackVM[], startIndex: number, source?: MusicSource) => void;
     formatDuration: (seconds?: number) => string;
     onMissing: () => void;
-    resumeAction?: ReactNode;
+    resume?: MusicResumePoint | null;
+    onResume?: () => void;
 }
 
 const songCount = (count: number) => `${count.toLocaleString()} ${count === 1 ? 'song' : 'songs'}`;
@@ -31,9 +34,12 @@ export default function MusicMoodView({
     playArtistTrackList,
     formatDuration,
     onMissing,
-    resumeAction,
+    resume,
+    onResume,
 }: MusicMoodViewProps) {
     const source: MusicSource = { type: 'Mood', id: mood };
+    const nowPlaying = useNowPlaying(source);
+    const scrollToPlaying = useScrollToPlaying(nowPlaying);
     const [page, setPage] = useState<MoodTracksVM | null>(null);
     const [tracks, setTracks] = useState<ArtistTrackVM[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -93,8 +99,8 @@ export default function MusicMoodView({
     }
 
     return (
-        <>
-            <div className="flex flex-col sm:flex-row items-center sm:items-end gap-4 sm:gap-6 mb-8 pb-6 border-b border-[var(--vora-border-subtle)] text-center sm:text-left">
+        <div data-music-list="">
+            <div data-music-list-header="" className="flex flex-col sm:flex-row items-center sm:items-end gap-4 sm:gap-6 mb-8 pb-6 border-b border-[var(--vora-border-subtle)] text-center sm:text-left md:sticky md:top-0 md:z-20 md:bg-[var(--vora-bg-canvas)] md:pt-4">
                 <BrowseTile name={page.name} artworkUrl={page.tracks[0]?.albumArtworkUrl} className="shrink-0 !w-32 sm:!w-40" />
                 <div className="flex-1 min-w-0">
                     <div className="text-xs uppercase tracking-widest text-[var(--vora-text-secondary)] font-bold mb-1">Mood</div>
@@ -102,18 +108,16 @@ export default function MusicMoodView({
                     <p className="text-sm text-[var(--vora-text-secondary)] mt-2">{songCount(page.totalCount)}, most listened first</p>
                     {tracks.length > 0 && (
                         <div className="flex flex-wrap items-center gap-2 mt-4 justify-center sm:justify-start">
-                            {resumeAction}
-                            <button
-                                type="button"
-                                onClick={() => {
+                            <ListPlayButton
+                                source={source}
+                                resume={resume}
+                                onPlay={() => {
                                     if (isShuffled) toggleShuffle();
                                     playArtistTrackList(tracks, 0, source);
                                 }}
+                                onResume={onResume}
                                 className="text-sm px-4 py-2 bg-[var(--vora-accent-500)] hover:bg-[var(--vora-accent-hover)] text-[var(--vora-accent-contrast)] font-bold rounded transition-colors cursor-pointer flex items-center gap-2"
-                            >
-                                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
-                                Play
-                            </button>
+                            />
                             <button
                                 type="button"
                                 onClick={shuffle}
@@ -142,6 +146,7 @@ export default function MusicMoodView({
                             position={idx + 1}
                             onPlay={() => playArtistTrackList(tracks, idx, source)}
                             formatDuration={formatDuration}
+                            playing={t.id === nowPlaying.trackId ? { isPlaying: nowPlaying.isPlaying, rowRef: scrollToPlaying } : undefined}
                         />
                     ))}
                 </div>
@@ -159,6 +164,6 @@ export default function MusicMoodView({
                     </button>
                 </div>
             )}
-        </>
+        </div>
     );
 }
