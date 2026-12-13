@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayableMedia } from '../contexts/usePlayer';
-import { musicResumeKey, musicResumeSnapshot, resumeButtonText, resumeHereText, resumeListOf, resumePosition, resumeStart, resumeWindow, RESUME_MAX_QUEUE } from './musicResume';
+import { musicResumeKey, musicResumeSnapshot, resumeButtonText, resumeHereText, resumeListOf, resumePosition, resumeStart, resumeTileArt, resumeTileKey, resumeWindow, RESUME_MAX_QUEUE } from './musicResume';
+import { secureImageUrl } from './secureImageUrl';
 
 const song = (id: string, musicSource?: PlayableMedia['musicSource']): PlayableMedia => ({
     id,
@@ -142,3 +143,21 @@ describe('a mood queue', () => {
     });
 });
 
+
+describe('a Continue Listening tile', () => {
+    it('draws a podcast episode through the server with how far in it is, and a queue by its cover', () => {
+        const episode = {
+            id: 'e1', showId: 'sh1', subscriptionId: 'sub1', showTitle: 'Hard Fork', title: 'Episode 1', showArtworkUrl: 'http://cdn.test/show.jpg',
+            audioUrl: 'https://cdn.test/1.mp3', durationSeconds: 2000, positionSeconds: 500, isPlayed: false,
+        };
+
+        const art = resumeTileArt({ artworkUrl: 'http://cdn.test/show.jpg', podcastEpisode: episode });
+        expect(art.uncachedImage).toBe(true);
+        expect(art.progressPercent).toBe(25);
+        expect(art.imageUrl).toBe(secureImageUrl('http://cdn.test/show.jpg', 'poster'));
+
+        expect(resumeTileArt({ artworkUrl: '/cover.jpg', podcastEpisode: null })).toEqual({ imageUrl: '/cover.jpg', uncachedImage: false });
+        expect(resumeTileKey({ kind: 'PodcastEpisode', id: 'e1', source: 'None', sourceId: null })).toBe('podcast-e1');
+        expect(resumeTileKey({ kind: 'Playlist', id: 'p1', source: 'Playlist', sourceId: 'p1' })).toBe('Playlist-p1');
+    });
+});

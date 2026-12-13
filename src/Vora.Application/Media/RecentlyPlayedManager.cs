@@ -193,7 +193,8 @@ public enum RecentlyPlayedKind
     Track = 0,
     Playlist = 1,
     SmartPlaylist = 2,
-    Mix = 3
+    Mix = 3,
+    PodcastEpisode = 4
 }
 
 public class RecentlyPlayedItemVM

@@ -1,5 +1,6 @@
-import type { MusicResumeSave } from '../api/Music/musicService';
+import type { MusicResumeItemVM, MusicResumeSave } from '../api/Music/musicService';
 import type { PlayableMedia } from '../contexts/usePlayer';
+import { secureImageUrl } from './secureImageUrl';
 
 export const RESUME_MAX_QUEUE = 300;
 export const RESUME_LOOK_BEHIND = 50;
@@ -74,4 +75,30 @@ export type ListPlayState = 'pause' | 'unpause' | 'resume' | 'play';
 export function listPlayState(fromSource: boolean, isPlaying: boolean, hasResumePoint: boolean): ListPlayState {
     if (fromSource) return isPlaying ? 'pause' : 'unpause';
     return hasResumePoint ? 'resume' : 'play';
+}
+
+export interface ResumeTileArt {
+    imageUrl?: string;
+    uncachedImage: boolean;
+    progressPercent?: number;
+}
+
+// What a Continue Listening tile draws: a podcast episode its own art (often
+// another site's plain-HTTP address, so through the server) with how far in it
+// is; anything else its cover.
+export function resumeTileArt(item: Pick<MusicResumeItemVM, 'artworkUrl' | 'podcastEpisode'>): ResumeTileArt {
+    const episode = item.podcastEpisode;
+    if (!episode) return { imageUrl: item.artworkUrl ?? undefined, uncachedImage: false };
+    const progressPercent = episode.durationSeconds && episode.durationSeconds > 0
+        ? Math.min(100, (episode.positionSeconds / episode.durationSeconds) * 100)
+        : undefined;
+    return {
+        imageUrl: secureImageUrl(episode.artworkUrl || episode.showArtworkUrl, 'poster'),
+        uncachedImage: true,
+        progressPercent,
+    };
+}
+
+export function resumeTileKey(item: Pick<MusicResumeItemVM, 'kind' | 'id' | 'source' | 'sourceId'>): string {
+    return item.kind === 'PodcastEpisode' ? `podcast-${item.id}` : `${item.source}-${item.sourceId ?? item.id}`;
 }

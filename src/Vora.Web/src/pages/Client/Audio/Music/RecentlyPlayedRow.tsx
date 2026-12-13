@@ -4,7 +4,7 @@ import MediaRow, { MediaRowItem } from '../../../../components/Client/Primitives
 import PopularityCount from '../../../../components/Media/PopularityCount';
 import { trackCaption } from './musicCaptions';
 
-export type RecentlyPlayedSource = Exclude<RecentlyPlayedItemVM['kind'], 'Track'>;
+export type RecentlyPlayedSource = Exclude<RecentlyPlayedItemVM['kind'], 'Track' | 'PodcastEpisode'>;
 
 interface RecentlyPlayedRowProps {
     items: RecentlyPlayedItemVM[];

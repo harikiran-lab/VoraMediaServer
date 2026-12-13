@@ -1,4 +1,5 @@
 import { apiClient, getResponseStatus, sendWhileLeaving } from '../client';
+import type { PodcastFeedEpisodeVM } from '../Podcasts/podcastService';
 
 // Where an artist, album or song's listener and play figures came from, so the badge beside them names the right service.
 export type PopularitySource = 'ListenBrainz' | 'LastFm';
@@ -127,7 +128,7 @@ export interface MusicSource {
 
 const RECORDED_SOURCES: ReadonlySet<MusicQueueSource> = new Set<MusicPlaySource>(['Album', 'Playlist', 'SmartPlaylist', 'Mix']);
 
-export type RecentlyPlayedKind = 'Track' | 'Playlist' | 'SmartPlaylist' | 'Mix';
+export type RecentlyPlayedKind = 'Track' | 'Playlist' | 'SmartPlaylist' | 'Mix' | 'PodcastEpisode';
 
 export interface RecentlyPlayedItemVM {
     kind: RecentlyPlayedKind;
@@ -151,6 +152,7 @@ export interface MusicResumeTarget {
     source: MusicResumeSource;
     sourceId?: string | null;
     sourceName?: string | null;
+    podcastEpisode?: PodcastFeedEpisodeVM | null;
 }
 
 export interface MusicResumeItemVM extends RecentlyPlayedItemVM {
@@ -160,6 +162,7 @@ export interface MusicResumeItemVM extends RecentlyPlayedItemVM {
     trackIndex: number;
     trackId?: string;
     positionSeconds?: number;
+    podcastEpisode?: PodcastFeedEpisodeVM | null;
 }
 
 export interface MusicResumeQueueVM {

@@ -15,6 +15,27 @@ const item = (overrides: Partial<MusicResumeItemVM>): MusicResumeItemVM => ({
 });
 
 describe('ContinueListeningRow', () => {
+    it('shows an unfinished podcast episode with its show and how far in it is, and plays it on when picked', () => {
+        vi.stubGlobal('ResizeObserver', NoopResizeObserver);
+        const onResume = vi.fn();
+        const onOpenList = vi.fn();
+        const episode = item({
+            kind: 'PodcastEpisode', id: 'e1', title: 'Episode 1', subtitle: 'Hard Fork', artworkUrl: 'https://cdn.test/art.jpg', source: 'None', sourceId: null,
+            podcastEpisode: {
+                id: 'e1', showId: 'sh1', subscriptionId: 'sub1', showTitle: 'Hard Fork', title: 'Episode 1', artworkUrl: 'https://cdn.test/art.jpg',
+                audioUrl: 'https://cdn.test/1.mp3', durationSeconds: 1000, positionSeconds: 250, isPlayed: false,
+            },
+        });
+
+        const { container } = render(<ContinueListeningRow items={[episode]} onResume={onResume} onOpenList={onOpenList} onHide={vi.fn()} />);
+
+        expect(screen.getByText('Hard Fork')).toBeInTheDocument();
+        expect(container.querySelector('[style*="width: 25%"]')).not.toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Episode 1/ }));
+        expect(onResume).toHaveBeenCalledWith(episode);
+        expect(onOpenList).not.toHaveBeenCalled();
+    });
+
     it('draws nothing when there is nothing to continue', () => {
         vi.stubGlobal('ResizeObserver', NoopResizeObserver);
 

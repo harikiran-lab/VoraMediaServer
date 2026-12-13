@@ -1,3 +1,4 @@
+using Vora.Application.Podcasts.ViewModels;
 using Vora.Domain.Enums;
 
 namespace Vora.Application.Media.ViewModels;
@@ -10,6 +11,7 @@ public class MusicResumeItemVM : RecentlyPlayedItemVM
     public int TrackIndex { get; set; }
     public Guid TrackId { get; set; }
     public double PositionSeconds { get; set; }
+    public PodcastFeedEpisodeVM? PodcastEpisode { get; set; }
 }
 
 public class MusicResumeQueueVM

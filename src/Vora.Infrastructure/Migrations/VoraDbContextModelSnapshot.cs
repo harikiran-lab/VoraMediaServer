@@ -2758,6 +2758,9 @@ namespace Vora.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("HiddenFromContinueListening")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsPlayed")
                         .HasColumnType("boolean");
 

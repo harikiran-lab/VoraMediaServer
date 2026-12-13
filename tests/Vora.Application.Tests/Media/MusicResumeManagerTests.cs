@@ -4,6 +4,10 @@ using Vora.Application.Media;
 using Vora.Application.Media.Ai;
 using Vora.Application.Media.SmartPlaylists;
 using Vora.Application.Playlists;
+using Vora.Application.Podcasts;
+using Vora.Application.Podcasts.ViewModels;
+using Vora.Application.Settings;
+using Vora.Domain.Entities.Settings;
 using Vora.Application.Playlists.ViewModels;
 using Vora.Domain.Entities.Media;
 using Vora.Domain.Enums;
@@ -19,6 +23,10 @@ public class MusicResumeManagerTests
     private readonly ISmartPlaylistRepository _smart = Substitute.For<ISmartPlaylistRepository>();
     private readonly IMusicResumeRepository _points = Substitute.For<IMusicResumeRepository>();
     private readonly IClientNotifier _notifier = Substitute.For<IClientNotifier>();
+    private readonly IPodcastManager _podcasts = Substitute.For<IPodcastManager>();
+    private readonly ISystemSettingsRepository _settings = Substitute.For<ISystemSettingsRepository>();
+    private readonly ServerSetting _serverSettings = new();
+    private readonly List<PodcastFeedEpisodeVM> _episodes = new();
     private readonly MusicResumeManager _manager;
 
     private readonly Guid _profileId = Guid.NewGuid();
@@ -35,7 +43,12 @@ public class MusicResumeManagerTests
             _music,
             new RecentlyPlayedManager(_music, _mixes, _ai, _playlists, _smart),
             _notifier,
+            _podcasts,
+            _settings,
             NullLogger<MusicResumeManager>.Instance);
+
+        _settings.GetSettingsAsync().Returns(_ => _serverSettings);
+        _podcasts.GetUnfinishedEpisodesAsync(_profileId, Arg.Any<int>()).Returns(_ => _episodes.ToList());
 
         _points.GetAsync(_profileId, Arg.Any<int>()).Returns(_ => _stored.OrderByDescending(p => p.UpdatedAt).ToList());
         _points.GetAsync(_profileId, Arg.Any<MusicPlaySource>(), Arg.Any<Guid>())
@@ -530,5 +543,67 @@ public class MusicResumeManagerTests
         var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Mood, null, "CHILL");
 
         queue!.Tracks.Select(t => t.Title).Should().Equal("One");
+    }
+
+    private PodcastFeedEpisodeVM Episode(string title, int minutesAgo, double position = 640) =>
+        AddEpisode(new PodcastFeedEpisodeVM
+        {
+            Id = Guid.NewGuid(),
+            ShowId = Guid.NewGuid(),
+            SubscriptionId = Guid.NewGuid(),
+            ShowTitle = "Hard Fork",
+            ShowArtworkUrl = "http://cdn.example/show.jpg",
+            Title = title,
+            AudioUrl = "https://cdn.example/1.mp3",
+            DurationSeconds = 3600,
+            PositionSeconds = position,
+            LastListenedAt = _now.AddMinutes(-minutesAgo)
+        });
+
+    private PodcastFeedEpisodeVM AddEpisode(PodcastFeedEpisodeVM episode)
+    {
+        _episodes.Add(episode);
+        return episode;
+    }
+
+    [Fact]
+    public async Task An_unfinished_podcast_episode_is_a_tile_in_listening_order_with_its_show_under_it()
+    {
+        Point(MusicPlaySource.Playlist, Playlist("Road trip").Id, 0, 10, Song("One"));
+        var episode = Episode("Episode 1", 5);
+        Point(MusicPlaySource.Playlist, Playlist("Older").Id, 0, 20, Song("Two"));
+
+        var tiles = await _manager.GetItemsAsync(_profileId, PlaylistAccessFilter.Unrestricted, 10);
+
+        tiles.Select(t => t.Title).Should().Equal("Episode 1", "Road trip", "Older");
+        var tile = tiles[0];
+        tile.Kind.Should().Be(RecentlyPlayedKind.PodcastEpisode);
+        tile.Id.Should().Be(episode.Id);
+        tile.Subtitle.Should().Be("Hard Fork");
+        tile.ArtworkUrl.Should().Be("http://cdn.example/show.jpg");
+        tile.PositionSeconds.Should().Be(640);
+        tile.PlayedAt.Should().Be(_now.AddMinutes(-5));
+        tile.Source.Should().Be(MusicPlaySource.None);
+        tile.PodcastEpisode.Should().BeSameAs(episode);
+    }
+
+    [Fact]
+    public async Task Episodes_and_queues_share_the_limit()
+    {
+        Episode("A", 1);
+        Episode("B", 3);
+        Point(MusicPlaySource.Playlist, Playlist("Road trip").Id, 0, 2, Song("One"));
+
+        (await _manager.GetItemsAsync(_profileId, PlaylistAccessFilter.Unrestricted, 2)).Select(t => t.Title).Should().Equal("A", "Road trip");
+    }
+
+    [Fact]
+    public async Task No_episodes_are_shown_while_podcasts_are_turned_off()
+    {
+        _serverSettings.EnablePodcasts = false;
+        Episode("A", 1);
+
+        (await _manager.GetItemsAsync(_profileId, PlaylistAccessFilter.Unrestricted, 10)).Should().BeEmpty();
+        await _podcasts.DidNotReceive().GetUnfinishedEpisodesAsync(Arg.Any<Guid>(), Arg.Any<int>());
     }
 }

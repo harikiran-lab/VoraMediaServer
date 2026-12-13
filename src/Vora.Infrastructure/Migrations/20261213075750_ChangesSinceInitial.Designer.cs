@@ -14,7 +14,7 @@ using Vora.Infrastructure.Persistence;
 namespace Vora.Infrastructure.Migrations
 {
     [DbContext(typeof(VoraDbContext))]
-    [Migration("20261213052126_ChangesSinceInitial")]
+    [Migration("20261213075750_ChangesSinceInitial")]
     partial class ChangesSinceInitial
     {
         /// <inheritdoc />
@@ -2760,6 +2760,9 @@ namespace Vora.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("HiddenFromContinueListening")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsPlayed")
                         .HasColumnType("boolean");

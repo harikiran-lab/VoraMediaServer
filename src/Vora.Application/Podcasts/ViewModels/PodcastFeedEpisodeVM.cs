@@ -21,4 +21,5 @@ public class PodcastFeedEpisodeVM
     public int? SeasonNumber { get; set; }
     public double PositionSeconds { get; set; }
     public bool IsPlayed { get; set; }
+    public DateTime? LastListenedAt { get; set; }
 }

@@ -20,6 +20,8 @@ public interface IPodcastManager
     Task<string?> ResolveEpisodeAudioAsync(Guid profileId, Guid episodeId, string? userAgent, CancellationToken cancellationToken);
     Task<List<DiscoveredPodcastVM>> SearchAsync(string query, int limit, CancellationToken cancellationToken);
     Task<List<PodcastFeedEpisodeVM>> GetRecentEpisodesAsync(Guid profileId, int limit, int? daysBack);
+    Task<List<PodcastFeedEpisodeVM>> GetUnfinishedEpisodesAsync(Guid profileId, int limit);
+    Task<bool> HideFromContinueListeningAsync(Guid profileId, Guid episodeId);
     Task<List<CatalogPodcastVM>> GetCatalogAsync(Guid profileId);
     Task<CatalogPodcastVM> AddToCatalogAsync(string feedUrl);
     Task RemoveFromCatalogAsync(Guid showId);
@@ -32,6 +34,7 @@ public class PodcastPermissionDeniedException : Exception
 
 public class PodcastManager : IPodcastManager
 {
+    public const double ContinueListeningMinimumSeconds = 30;
     public const string HttpClientName = "PodcastHttpClient";
     private const int DefaultEpisodeLimit = 100;
     private const int MaxFeedSizeBytes = 10 * 1024 * 1024;
@@ -287,6 +290,58 @@ public class PodcastManager : IPodcastManager
         }
 
         await _repository.UpsertStateAsync(profileId, episodeId, clampedPosition, isPlayed);
+        await NotifyContinueListeningAsync(profileId);
+    }
+
+    public async Task<List<PodcastFeedEpisodeVM>> GetUnfinishedEpisodesAsync(Guid profileId, int limit)
+    {
+        var states = await _repository.GetUnfinishedStatesAsync(profileId, ContinueListeningMinimumSeconds, Math.Clamp(limit, 1, 50));
+        if (states.Count == 0) return new List<PodcastFeedEpisodeVM>();
+
+        var subscriptions = (await _repository.GetSubscriptionsForProfileAsync(profileId)).ToDictionary(s => s.PodcastShowId);
+        return states.Select(state =>
+        {
+            var episode = state.Episode;
+            subscriptions.TryGetValue(episode.PodcastShowId, out var subscription);
+            return new PodcastFeedEpisodeVM
+            {
+                Id = episode.Id,
+                ShowId = episode.PodcastShowId,
+                SubscriptionId = subscription?.Id ?? Guid.Empty,
+                ShowTitle = episode.Show.Title,
+                ShowArtworkUrl = episode.Show.ArtworkUrl,
+                Title = episode.Title,
+                Description = episode.Description,
+                AudioUrl = episode.AudioUrl,
+                ArtworkUrl = episode.ArtworkUrl,
+                DurationSeconds = episode.DurationSeconds,
+                PublishedAt = episode.PublishedAt,
+                EpisodeNumber = episode.EpisodeNumber,
+                SeasonNumber = episode.SeasonNumber,
+                PositionSeconds = state.PositionSeconds,
+                IsPlayed = false,
+                LastListenedAt = state.LastListenedAt
+            };
+        }).ToList();
+    }
+
+    public async Task<bool> HideFromContinueListeningAsync(Guid profileId, Guid episodeId)
+    {
+        var hidden = await _repository.HideFromContinueListeningAsync(profileId, episodeId);
+        if (hidden) await NotifyContinueListeningAsync(profileId);
+        return hidden;
+    }
+
+    private async Task NotifyContinueListeningAsync(Guid profileId)
+    {
+        try
+        {
+            await _notifier.NotifyMusicResumeUpdatedAsync(profileId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not tell profile {Profile}'s devices about an episode's new place", profileId);
+        }
     }
 
     // The same gate as saving progress: an episode of a show the profile follows.

@@ -26,6 +26,8 @@ public interface IPodcastRepository
     Task<Dictionary<Guid, PodcastEpisodeProfileState>> GetStatesForShowAsync(Guid profileId, Guid showId);
     Task<List<PodcastEpisode>> GetEpisodesAcrossShowsAsync(IEnumerable<Guid> showIds, DateTime? since, int limit);
     Task<Dictionary<Guid, PodcastEpisodeProfileState>> GetStatesForEpisodesAsync(Guid profileId, IEnumerable<Guid> episodeIds);
+    Task<List<PodcastEpisodeProfileState>> GetUnfinishedStatesAsync(Guid profileId, double minimumSeconds, int limit);
+    Task<bool> HideFromContinueListeningAsync(Guid profileId, Guid episodeId);
     Task<List<PodcastShow>> GetCatalogShowsAsync();
     Task<bool> IsShowInCatalogAsync(string feedUrl);
 }

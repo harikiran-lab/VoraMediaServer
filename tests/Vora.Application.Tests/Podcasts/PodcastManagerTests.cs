@@ -317,4 +317,60 @@ public class PodcastManagerTests
 
         await act.Should().ThrowAsync<InvalidOperationException>();
     }
+
+    [Fact]
+    public async Task Unfinished_episodes_come_with_their_show_place_and_subscription()
+    {
+        var profileId = Guid.NewGuid();
+        var showId = Guid.NewGuid();
+        var show = new PodcastShow { Id = showId, FeedUrl = "https://example.com/feed.xml", Title = "Hard Fork", ArtworkUrl = "http://cdn/show.jpg" };
+        var episode = new PodcastEpisode { PodcastShowId = showId, Show = show, ExternalGuid = "1", Title = "Episode 1", AudioUrl = "https://cdn/1.mp3", DurationSeconds = 3600 };
+        var listened = new DateTime(2026, 12, 13, 7, 0, 0, DateTimeKind.Utc);
+        _repo.GetUnfinishedStatesAsync(profileId, PodcastManager.ContinueListeningMinimumSeconds, 10).Returns(new List<PodcastEpisodeProfileState>
+        {
+            new() { ProfileId = profileId, PodcastEpisodeId = episode.Id, Episode = episode, PositionSeconds = 640, LastListenedAt = listened }
+        });
+        var subscriptionId = Guid.NewGuid();
+        _repo.GetSubscriptionsForProfileAsync(profileId).Returns(new List<PodcastSubscription> { MakeSubscription(subscriptionId, profileId, showId) });
+
+        var episodes = await _manager.GetUnfinishedEpisodesAsync(profileId, 10);
+
+        var vm = episodes.Should().ContainSingle().Subject;
+        vm.Id.Should().Be(episode.Id);
+        vm.Title.Should().Be("Episode 1");
+        vm.ShowTitle.Should().Be("Hard Fork");
+        vm.ShowArtworkUrl.Should().Be("http://cdn/show.jpg");
+        vm.SubscriptionId.Should().Be(subscriptionId);
+        vm.PositionSeconds.Should().Be(640);
+        vm.IsPlayed.Should().BeFalse();
+        vm.LastListenedAt.Should().Be(listened);
+    }
+
+    [Fact]
+    public async Task Hiding_an_episode_tells_the_profiles_devices_only_when_there_was_one_to_hide()
+    {
+        var profileId = Guid.NewGuid();
+        var episodeId = Guid.NewGuid();
+        _repo.HideFromContinueListeningAsync(profileId, episodeId).Returns(true);
+
+        (await _manager.HideFromContinueListeningAsync(profileId, episodeId)).Should().BeTrue();
+        (await _manager.HideFromContinueListeningAsync(profileId, Guid.NewGuid())).Should().BeFalse();
+
+        await _notifier.Received(1).NotifyMusicResumeUpdatedAsync(profileId);
+    }
+
+    [Fact]
+    public async Task Saving_an_episode_place_tells_the_profiles_devices()
+    {
+        var profileId = Guid.NewGuid();
+        var showId = Guid.NewGuid();
+        var episode = new PodcastEpisode { PodcastShowId = showId, ExternalGuid = "1", Title = "Episode 1", AudioUrl = "https://cdn/1.mp3" };
+        _repo.GetEpisodeByIdAsync(episode.Id).Returns(episode);
+        _repo.ProfileSubscribesToShowAsync(profileId, showId).Returns(true);
+
+        await _manager.SaveEpisodeStateAsync(profileId, episode.Id, 120, null);
+
+        await _repo.Received(1).UpsertStateAsync(profileId, episode.Id, 120, false);
+        await _notifier.Received(1).NotifyMusicResumeUpdatedAsync(profileId);
+    }
 }
