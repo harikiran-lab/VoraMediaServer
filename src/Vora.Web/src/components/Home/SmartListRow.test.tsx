@@ -5,12 +5,13 @@ import SmartListRow from './SmartListRow';
 import type { SmartListClientDto, SmartListEntry } from '../../api/Collections/smartListService';
 import type { IptvChannelVM } from '../../api/Iptv/iptvAdminService';
 
-const mocks = vi.hoisted(() => ({ getListEntries: vi.fn(), playMedia: vi.fn(), resumeMusic: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getListEntries: vi.fn(), playMedia: vi.fn(), resumeMusic: vi.fn(), hideMusicResume: vi.fn() }));
 
 vi.mock('../../api/Collections/smartListService', () => ({ smartListService: { getListEntries: mocks.getListEntries } }));
 vi.mock('../../contexts/usePlayer', () => ({ usePlayer: () => ({ playMedia: mocks.playMedia }) }));
 vi.mock('../../hooks/useSignalREvent', () => ({ useSignalREvent: () => { } }));
 vi.mock('../../hooks/useResumeMusic', () => ({ useResumeMusic: () => mocks.resumeMusic }));
+vi.mock('../../hooks/useHideMusicResume', () => ({ useHideMusicResume: () => mocks.hideMusicResume }));
 vi.mock('../../dialogs', () => ({ useDialog: () => ({ alert: () => Promise.resolve(), confirm: () => Promise.resolve(true) }) }));
 
 class NoopResizeObserver {
@@ -41,6 +42,7 @@ describe('SmartListRow', () => {
         mocks.getListEntries.mockReset();
         mocks.playMedia.mockReset();
         mocks.resumeMusic.mockReset();
+        mocks.hideMusicResume.mockReset();
         vi.stubGlobal('ResizeObserver', NoopResizeObserver);
     });
 
@@ -86,15 +88,48 @@ describe('SmartListRow', () => {
             expect(screen.getByText('Karma Police')).toBeInTheDocument();
         });
 
-        it('starts the saved queue when a tile is picked', async () => {
+        it('opens a playlist on the song it stopped on', async () => {
+            mocks.getListEntries.mockResolvedValue([entry]);
+
+            renderRow(row('ContinueListening', 'Continue Listening'));
+            fireEvent.click(await screen.findByRole('button', { name: /^Road trip/ }));
+
+            expect(await screen.findByText('Music page')).toBeInTheDocument();
+            expect(JSON.parse(sessionStorage.getItem('music_nav_state') ?? '{}')).toEqual({ view: 'playlist', playlistId: 'p1', focusResume: true });
+            expect(mocks.resumeMusic).not.toHaveBeenCalled();
+        });
+
+        it('continues a playlist from its play button', async () => {
             mocks.getListEntries.mockResolvedValue([entry]);
             mocks.resumeMusic.mockResolvedValue(true);
 
             renderRow(row('ContinueListening', 'Continue Listening'));
-            fireEvent.click(await screen.findByRole('button', { name: /Road trip/ }));
+            fireEvent.click(await screen.findByRole('button', { name: 'Continue Road trip' }));
 
             await waitFor(() => expect(mocks.resumeMusic).toHaveBeenCalledWith(resume));
             expect(mocks.getListEntries).toHaveBeenCalledTimes(1);
+        });
+
+        it('continues a queue that is not a playlist when its tile is picked', async () => {
+            const album = { ...resume, kind: 'Track', id: 't9', title: 'Airbag', source: 'Album', sourceId: 'al1' } as const;
+            mocks.getListEntries.mockResolvedValue([{ kind: 'MusicResume', id: 't9', title: 'Airbag', musicResume: album } satisfies SmartListEntry]);
+            mocks.resumeMusic.mockResolvedValue(true);
+
+            renderRow(row('ContinueListening', 'Continue Listening'));
+            fireEvent.click(await screen.findByRole('button', { name: /Airbag/ }));
+
+            await waitFor(() => expect(mocks.resumeMusic).toHaveBeenCalledWith(album));
+        });
+
+        it('takes a tile off the row from its close button', async () => {
+            mocks.getListEntries.mockResolvedValueOnce([entry]).mockResolvedValueOnce([]);
+            mocks.hideMusicResume.mockResolvedValue(true);
+
+            const { container } = renderRow(row('ContinueListening', 'Continue Listening'));
+            fireEvent.click(await screen.findByRole('button', { name: 'Hide from Continue Listening' }));
+
+            await waitFor(() => expect(mocks.hideMusicResume).toHaveBeenCalledWith(resume));
+            await waitFor(() => expect(container).toBeEmptyDOMElement());
         });
 
         it('loads the row again when there was nothing left to play', async () => {
@@ -102,7 +137,7 @@ describe('SmartListRow', () => {
             mocks.resumeMusic.mockResolvedValue(false);
 
             const { container } = renderRow(row('ContinueListening', 'Continue Listening'));
-            fireEvent.click(await screen.findByRole('button', { name: /Road trip/ }));
+            fireEvent.click(await screen.findByRole('button', { name: 'Continue Road trip' }));
 
             await waitFor(() => expect(mocks.getListEntries).toHaveBeenCalledTimes(2));
             await waitFor(() => expect(container).toBeEmptyDOMElement());

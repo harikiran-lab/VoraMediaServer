@@ -36,6 +36,7 @@ import { useAiPlaylists } from './Music/useAiPlaylists';
 import { useRecentlyPlayed, RECENTLY_PLAYED_LIMIT } from './Music/useRecentlyPlayed';
 import { useMusicResume } from './Music/useMusicResume';
 import { useResumeMusic } from '../../../hooks/useResumeMusic';
+import { useHideMusicResume } from '../../../hooks/useHideMusicResume';
 import MusicArtistsGrid from './Music/MusicArtistsGrid';
 import MusicAlbumsView from './Music/MusicAlbumsView';
 import { trackSubtitle } from '../../../utils/trackSubtitle';
@@ -115,6 +116,10 @@ export default function MusicTab() {
                 reloadContinueListening();
             });
     }, [resumeMusic, reloadContinueListening]);
+    const hideMusicResume = useHideMusicResume(serverId);
+    const hideListening = useCallback((item: MusicResumeItemVM) => {
+        void hideMusicResume(item).then(hidden => { if (hidden) reloadContinueListening(); });
+    }, [hideMusicResume, reloadContinueListening]);
     const [topTracks, setTopTracks] = useState<ArtistTrackVM[]>([]);
     const [topArtists, setTopArtists] = useState<ArtistVM[]>([]);
     const [recentlyAddedAlbums, setRecentlyAddedAlbums] = useState<AlbumVM[]>([]);
@@ -914,6 +919,7 @@ export default function MusicTab() {
                         updateNav={updateNav}
                         openPlaylist={openPlaylist}
                         resumeListening={resumeListening}
+                        hideListening={hideListening}
                         playArtistTrackList={playArtistTrackList}
                         startStationRadio={startStationRadio}
                         deleteStation={deleteStation}
@@ -1045,6 +1051,7 @@ export default function MusicTab() {
                     host={{
                         playlistId: nav.playlistId,
                         savedCopy: nav.savedCopy ?? false,
+                        focusResume: nav.focusResume ?? false,
                         onLoaded: handlePlaylistLoaded,
                         onDeleted: () => updateNav({ view: 'root' }),
                         onOpenCopy: copyId => openPlaylist('Playlist', copyId, true),
@@ -1059,6 +1066,7 @@ export default function MusicTab() {
                     host={{
                         playlistId: nav.playlistId,
                         savedCopy: nav.savedCopy ?? false,
+                        focusResume: nav.focusResume ?? false,
                         onLoaded: handlePlaylistLoaded,
                         onDeleted: () => updateNav({ view: 'root' }),
                         onOpenCopy: copyId => openPlaylist('SmartPlaylist', copyId, true),

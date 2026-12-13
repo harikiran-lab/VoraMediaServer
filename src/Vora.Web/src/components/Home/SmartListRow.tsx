@@ -5,15 +5,18 @@ import type { IptvRecordingSessionVM } from '../../api/Iptv/dvrService';
 import type { AlbumVM, MusicResumeItemVM } from '../../api/Music/musicService';
 import { usePlayer } from '../../contexts/usePlayer';
 import { useDialog } from '../../dialogs';
+import { useHideMusicResume } from '../../hooks/useHideMusicResume';
 import { useResumeMusic } from '../../hooks/useResumeMusic';
 import { useSignalREvent } from '../../hooks/useSignalREvent';
 import { storeMusicNav } from '../../pages/Client/Audio/Music/storeMusicNav';
 import { albumCaption } from '../../pages/Client/Audio/Music/musicCaptions';
 import { albumCover } from '../../utils/albumCover';
 import { formatAiredAt } from '../../utils/dvrDisplay';
+import { resumeListOf, type ResumeList } from '../../utils/musicResume';
 import { channelPlayable, podcastPlayable, recordingPlayable, trackPlayable } from '../../utils/playables';
 import MediaCard from '../Client/Primitives/MediaCard';
 import MediaRow, { MediaRowItem } from '../Client/Primitives/MediaRow';
+import PosterRemoveButton from '../Client/Primitives/PosterRemoveButton';
 import { mediaMenuTarget } from '../Media/ItemMenu/mediaItemMenu';
 
 interface SmartListRowProps {
@@ -30,6 +33,7 @@ export default function SmartListRow({ list, serverId, excludeLibraryIds }: Smar
     const dialog = useDialog();
     const { playMedia } = usePlayer();
     const resumeMusic = useResumeMusic(serverId);
+    const hideMusicResume = useHideMusicResume(serverId);
     const [entries, setEntries] = useState<SmartListEntry[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshes, setRefreshes] = useState(0);
@@ -68,6 +72,15 @@ export default function SmartListRow({ list, serverId, excludeLibraryIds }: Smar
     const openAlbum = (album: AlbumVM) => {
         storeMusicNav({ view: 'album', artistId: album.artistId, albumId: album.id });
         navigate(serverId ? `/server/${serverId}/music` : '/music');
+    };
+
+    const openResumeList = (kind: ResumeList, id: string) => {
+        storeMusicNav({ view: kind === 'Playlist' ? 'playlist' : 'smartPlaylist', playlistId: id, focusResume: true });
+        navigate(serverId ? `/server/${serverId}/music` : '/music');
+    };
+
+    const hideListening = async (item: MusicResumeItemVM) => {
+        if (await hideMusicResume(item)) refresh();
     };
 
     const playRecording = async (recording: IptvRecordingSessionVM) => {
@@ -163,6 +176,7 @@ export default function SmartListRow({ list, serverId, excludeLibraryIds }: Smar
 
         if (entry.kind === 'MusicResume' && entry.musicResume) {
             const item = entry.musicResume;
+            const list = resumeListOf(item);
             return (
                 <MediaCard
                     title={entry.title}
@@ -171,7 +185,10 @@ export default function SmartListRow({ list, serverId, excludeLibraryIds }: Smar
                     mosaicUrls={item.artworkUrls}
                     shape="square"
                     size="xs"
-                    onClick={() => { void continueListening(item); }}
+                    onClick={() => { if (list) openResumeList(list.kind, list.id); else void continueListening(item); }}
+                    onPlay={list ? () => { void continueListening(item); } : undefined}
+                    playLabel={list ? `Continue ${entry.title}` : undefined}
+                    hoverBadge={<PosterRemoveButton onClick={() => { void hideListening(item); }} title="Hide from Continue Listening" />}
                 />
             );
         }

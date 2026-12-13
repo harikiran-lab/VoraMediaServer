@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
     removeSmart: vi.fn(),
     copySmart: vi.fn(),
     confirm: vi.fn(),
+    getResumeQueue: vi.fn(),
+    playQueue: vi.fn(),
 }));
 
 vi.mock('../../../api/Collections/playlistService', () => ({
@@ -24,8 +26,13 @@ vi.mock('../../../api/Music/smartPlaylistService', async importOriginal => ({
     ...await importOriginal<typeof import('../../../api/Music/smartPlaylistService')>(),
     smartPlaylistService: { get: mocks.getSmart, getItems: mocks.getSmartItems, remove: mocks.removeSmart, copy: mocks.copySmart },
 }));
+vi.mock('../../../api/Music/musicService', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../api/Music/musicService')>(),
+    musicService: { getResumeQueue: mocks.getResumeQueue, getTrackStreamUrl: (id: string) => `/stream/${id}` },
+}));
+vi.mock('../../../hooks/useSignalREvent', () => ({ useSignalREvent: () => { } }));
 vi.mock('../../../contexts/usePlayer', () => ({
-    usePlayer: () => ({ playMedia: vi.fn(), playQueue: vi.fn(), isShuffled: false, toggleShuffle: vi.fn(), playNext: vi.fn(), addToQueue: vi.fn() }),
+    usePlayer: () => ({ playMedia: vi.fn(), playQueue: mocks.playQueue, isShuffled: false, toggleShuffle: vi.fn(), playNext: vi.fn(), addToQueue: vi.fn() }),
 }));
 vi.mock('../../../dialogs', () => ({
     useDialog: () => ({ alert: () => Promise.resolve(), confirm: mocks.confirm, prompt: () => Promise.resolve(null) }),
@@ -72,6 +79,7 @@ describe('a playlist opened inside the Music tab', () => {
         mocks.getPlaylist.mockResolvedValue(playlist());
         mocks.getSmart.mockResolvedValue(smartPlaylist());
         mocks.getSmartItems.mockResolvedValue(noItems);
+        mocks.getResumeQueue.mockResolvedValue(null);
     });
 
     it('is the host\'s playlist, and tells the host its name for the breadcrumb', async () => {
@@ -158,6 +166,7 @@ describe('a playlist opened on its own page', () => {
         Object.values(mocks).forEach(m => m.mockReset());
         mocks.confirm.mockResolvedValue(true);
         mocks.getPlaylist.mockResolvedValue(playlist());
+        mocks.getResumeQueue.mockResolvedValue(null);
     });
 
     it('still returns to the playlists page after Delete', async () => {
@@ -174,5 +183,56 @@ describe('a playlist opened on its own page', () => {
         fireEvent.click(await screen.findByTitle('Delete Playlist'));
 
         await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/playlists'));
+    });
+});
+
+describe('a playlist the profile stopped listening to', () => {
+    const track = (n: number) => ({
+        id: `i${n}`, mediaItemId: `t${n}`, order: n, title: `Song ${n}`, type: 'Track', isPlayed: false, resumePositionSeconds: 0, durationSeconds: 200,
+    });
+
+    beforeEach(() => {
+        Object.values(mocks).forEach(m => m.mockReset());
+        mocks.getSmart.mockResolvedValue(smartPlaylist());
+    });
+
+    it('continues the song it stopped on from the place it stopped', async () => {
+        mocks.getPlaylist.mockResolvedValue(playlist({ items: [track(1), track(2), track(3)], itemCount: 3 }));
+        mocks.getResumeQueue.mockResolvedValue({
+            source: 'Playlist', sourceId: 'p1', index: 1, positionSeconds: 95,
+            tracks: [{ id: 't1', title: 'Song 1', trackNumber: 1, isLiked: false }, { id: 't2', title: 'Song 2', trackNumber: 2, isLiked: false }],
+        });
+        const scrollIntoView = vi.fn();
+        Element.prototype.scrollIntoView = scrollIntoView;
+        renderPlaylist(host({ focusResume: true }));
+
+        fireEvent.click(await screen.findByText('Resume from 1:35'));
+
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+        expect(mocks.getResumeQueue).toHaveBeenCalledWith('Playlist', 'p1', undefined);
+        const [queue, index, startPosition] = mocks.playQueue.mock.calls[0];
+        expect(queue.map((q: { id: string }) => q.id)).toEqual(['t1', 't2', 't3']);
+        expect(index).toBe(1);
+        expect(startPosition).toBe(95);
+    });
+
+    it('marks the song a smart playlist stopped on', async () => {
+        mocks.getSmartItems.mockResolvedValue({
+            mediaType: 'Music',
+            tracks: [{ id: 't1', title: 'Song 1', trackNumber: 1, isLiked: false }, { id: 't2', title: 'Song 2', trackNumber: 2, isLiked: false }],
+        });
+        mocks.getResumeQueue.mockResolvedValue({
+            source: 'SmartPlaylist', sourceId: 's1', index: 0, positionSeconds: 1,
+            tracks: [{ id: 't1', title: 'Song 1', trackNumber: 1, isLiked: false }],
+        });
+        renderSmart({ playlistId: 's1', savedCopy: false, onLoaded: vi.fn(), onDeleted: vi.fn(), onOpenCopy: vi.fn(), onMissing: vi.fn() });
+
+        fireEvent.click(await screen.findByText('You stopped here'));
+
+        expect(mocks.getResumeQueue).toHaveBeenCalledWith('SmartPlaylist', 's1', undefined);
+        const [, index, startPosition] = mocks.playQueue.mock.calls[0];
+        expect(index).toBe(0);
+        expect(startPosition).toBeUndefined();
     });
 });

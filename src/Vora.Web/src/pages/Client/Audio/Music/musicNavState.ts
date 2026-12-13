@@ -10,6 +10,7 @@ export interface MusicNavState {
     mood?: string;
     playlistId?: string;
     savedCopy?: boolean;
+    focusResume?: boolean;
 }
 
 const MUSIC_VIEWS: readonly MusicView[] = ['root', 'artist', 'album', 'likes', 'top', 'mix', 'recap', 'genres', 'genre', 'mood', 'playlist', 'smartPlaylist'];

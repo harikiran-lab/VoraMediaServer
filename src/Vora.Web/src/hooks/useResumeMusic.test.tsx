@@ -31,8 +31,9 @@ describe('continuing a queue', () => {
         await expect(result.current(item())).resolves.toBe(true);
 
         expect(mocks.getResumeQueue).toHaveBeenCalledWith('Playlist', 'p1', 's1');
-        const [items, index] = mocks.playQueue.mock.calls[0];
+        const [items, index, startPosition] = mocks.playQueue.mock.calls[0];
         expect(index).toBe(2);
+        expect(startPosition).toBeUndefined();
         expect(items.map((i: { id: string }) => i.id)).toEqual(['a', 'b', 'c']);
         expect(items[0]).toMatchObject({ playbackContextType: 'Music', musicSource: { type: 'Playlist', id: 'p1' }, streamUrl: '/stream/a', serverId: 's1' });
     });
@@ -65,5 +66,23 @@ describe('continuing a queue', () => {
         await expect(result.current(item())).resolves.toBe(false);
 
         expect(mocks.playQueue).not.toHaveBeenCalled();
+    });
+
+    it('starts the saved song where it stopped', async () => {
+        mocks.getResumeQueue.mockResolvedValue({ source: 'Playlist', sourceId: 'p1', index: 1, positionSeconds: 128.4, tracks: [track('a', 'One'), track('b', 'Two')] });
+        const { result } = renderHook(() => useResumeMusic('s1'));
+
+        await result.current(item());
+
+        expect(mocks.playQueue).toHaveBeenCalledWith(expect.any(Array), 1, 128.4);
+    });
+
+    it('starts a song left in its first seconds from the top', async () => {
+        mocks.getResumeQueue.mockResolvedValue({ source: 'Playlist', sourceId: 'p1', index: 0, positionSeconds: 2, tracks: [track('a', 'One')] });
+        const { result } = renderHook(() => useResumeMusic('s1'));
+
+        await result.current(item());
+
+        expect(mocks.playQueue).toHaveBeenCalledWith(expect.any(Array), 0, undefined);
     });
 });

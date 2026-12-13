@@ -14,6 +14,7 @@ public class MusicResumePoint
 
     public List<Guid> TrackIds { get; set; } = new();
     public int TrackIndex { get; set; }
+    public double PositionSeconds { get; set; }
 
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

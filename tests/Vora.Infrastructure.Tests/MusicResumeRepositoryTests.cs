@@ -15,10 +15,13 @@ public class MusicResumeRepositoryTests
     private VoraDbContext NewContext() =>
         new(new DbContextOptionsBuilder<VoraDbContext>().UseInMemoryDatabase(_name).Options);
 
-    private async Task SaveAsync(MusicPlaySource source, Guid sourceId, int index, params Guid[] ids)
+    private Task SaveAsync(MusicPlaySource source, Guid sourceId, int index, params Guid[] ids) =>
+        SaveAtAsync(source, sourceId, index, 0, ids);
+
+    private async Task SaveAtAsync(MusicPlaySource source, Guid sourceId, int index, double positionSeconds, params Guid[] ids)
     {
         await using var db = NewContext();
-        await new MusicResumeRepository(db).SaveAsync(_profile, source, sourceId, ids, index);
+        await new MusicResumeRepository(db).SaveAsync(_profile, source, sourceId, ids, index, positionSeconds);
     }
 
     private async Task<List<Domain.Entities.Media.MusicResumePoint>> AllAsync()
@@ -40,6 +43,20 @@ public class MusicResumeRepositoryTests
         var point = (await AllAsync()).Should().ContainSingle().Subject;
         point.TrackIndex.Should().Be(1);
         point.TrackIds.Should().Equal(a, b);
+    }
+
+    [Fact]
+    public async Task Each_save_keeps_where_in_the_song_it_stopped()
+    {
+        var source = Guid.NewGuid();
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+
+        await SaveAtAsync(MusicPlaySource.Playlist, source, 1, 48.5, a, b);
+        (await AllAsync()).Single().PositionSeconds.Should().Be(48.5);
+
+        await SaveAtAsync(MusicPlaySource.Playlist, source, 0, 0, a, b);
+        (await AllAsync()).Single().PositionSeconds.Should().Be(0);
     }
 
     [Fact]

@@ -648,11 +648,17 @@ ALTER TABLE ""ServerSettings"" ADD COLUMN IF NOT EXISTS ""DeviceDefaultConfirmEx
             migrationBuilder.Sql(@"
 ALTER TABLE ""ServerSettings"" ADD COLUMN IF NOT EXISTS ""DeviceDefaultAutoPlayTrailers"" boolean NOT NULL DEFAULT TRUE;
 DELETE FROM ""StreamSessions"" WHERE ""ExtraId"" IS NOT NULL;");
+
+            migrationBuilder.Sql(@"
+ALTER TABLE ""MusicResumePoints"" ADD COLUMN IF NOT EXISTS ""PositionSeconds"" double precision NOT NULL DEFAULT 0;");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql(@"
+ALTER TABLE ""MusicResumePoints"" DROP COLUMN IF EXISTS ""PositionSeconds"";");
+
             migrationBuilder.Sql(@"
 ALTER TABLE ""ServerSettings"" DROP COLUMN IF EXISTS ""DeviceDefaultAutoPlayTrailers"";");
 

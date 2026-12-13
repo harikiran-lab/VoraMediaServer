@@ -2336,6 +2336,9 @@ namespace Vora.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<double>("PositionSeconds")
+                        .HasColumnType("double precision");
+
                     b.Property<Guid>("ProfileId")
                         .HasColumnType("uuid");
 

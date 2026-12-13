@@ -7,16 +7,16 @@ namespace Vora.Infrastructure.Persistence.Repositories;
 
 public class MusicResumeRepository(VoraDbContext context) : IMusicResumeRepository
 {
-    public async Task SaveAsync(Guid profileId, MusicPlaySource source, Guid sourceId, IReadOnlyList<Guid> trackIds, int trackIndex)
+    public async Task SaveAsync(Guid profileId, MusicPlaySource source, Guid sourceId, IReadOnlyList<Guid> trackIds, int trackIndex, double positionSeconds)
     {
         try
         {
-            await UpsertAsync(profileId, source, sourceId, trackIds, trackIndex);
+            await UpsertAsync(profileId, source, sourceId, trackIds, trackIndex, positionSeconds);
         }
         catch (DbUpdateException)
         {
             context.ChangeTracker.Clear();
-            await UpsertAsync(profileId, source, sourceId, trackIds, trackIndex);
+            await UpsertAsync(profileId, source, sourceId, trackIds, trackIndex, positionSeconds);
         }
 
         var stale = await context.MusicResumePoints
@@ -53,7 +53,7 @@ public class MusicResumeRepository(VoraDbContext context) : IMusicResumeReposito
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.ProfileId == profileId && p.Source == source && p.SourceId == sourceId);
 
-    private async Task UpsertAsync(Guid profileId, MusicPlaySource source, Guid sourceId, IReadOnlyList<Guid> trackIds, int trackIndex)
+    private async Task UpsertAsync(Guid profileId, MusicPlaySource source, Guid sourceId, IReadOnlyList<Guid> trackIds, int trackIndex, double positionSeconds)
     {
         var point = await context.MusicResumePoints
             .FirstOrDefaultAsync(p => p.ProfileId == profileId && p.Source == source && p.SourceId == sourceId);
@@ -65,6 +65,7 @@ public class MusicResumeRepository(VoraDbContext context) : IMusicResumeReposito
 
         point.TrackIds = trackIds.ToList();
         point.TrackIndex = trackIndex;
+        point.PositionSeconds = positionSeconds;
         point.UpdatedAt = DateTime.UtcNow;
         await context.SaveChangesAsync();
     }

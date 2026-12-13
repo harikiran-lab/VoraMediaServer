@@ -86,4 +86,19 @@ describe('Continue Listening calls', () => {
 
         await expect(musicService.getResumeItems(10, 'server-d')).rejects.toThrow('offline');
     });
+
+    it('takes a point off the row with an empty save for its source', async () => {
+        mocks.put.mockResolvedValue({ data: undefined });
+
+        await musicService.hideResume('Playlist', 'p1', 'server-c');
+
+        expect(mocks.put).toHaveBeenCalledWith('/music/resume', { source: 'Playlist', sourceId: 'p1', trackIds: [], index: 0 }, { serverId: 'server-c' });
+    });
+
+    it('says when taking a point off failed', async () => {
+        mocks.put.mockRejectedValue(new Error('offline'));
+        mocks.status.mockReturnValue(500);
+
+        await expect(musicService.hideResume('None', null, 'server-c')).rejects.toThrow('offline');
+    });
 });

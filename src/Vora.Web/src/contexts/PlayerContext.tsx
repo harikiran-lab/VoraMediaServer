@@ -178,7 +178,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const [radioLabel, setRadioLabel] = useState<string | null>(null);
     const radioExtendingRef = useRef(false);
 
-    const resumeSaver = useMusicResumeSaver({ queue, queueIndex, isPlaying, isRadio: radioSeed !== null });
+    const readPosition = useCallback(() => readPlayback().position, [readPlayback]);
+    const resumeSaver = useMusicResumeSaver({ queue, queueIndex, isPlaying, isRadio: radioSeed !== null, readPosition });
+    const flushResume = resumeSaver.flush;
     const clearResumeRef = useRef(resumeSaver.clear);
     useEffect(() => { clearResumeRef.current = resumeSaver.clear; }, [resumeSaver.clear]);
 
@@ -539,6 +541,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const media = currentMediaRef.current;
         const closingSessionId = sessionId;
         const { position: finalPos, duration: finalDur } = readPlayback();
+        if (media?.playbackContextType === 'Music') flushResume(finalPos);
         const transport = transportRef.current;
         if (transport) {
             void transport.stop();
@@ -566,7 +569,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                 console.error("Failed to stop session remotely", error);
             }
         }
-    }, [sessionId, readPlayback]);
+    }, [sessionId, readPlayback, flushResume]);
 
     useSignalREvent<{ sessionId: string, command: string, message?: string }>(
         "StreamCommandReceived",
@@ -587,7 +590,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }, [sessionId, closePlayer])
     );
 
-    const playQueue = useCallback((items: PlayableMedia[], startIndex = 0) => {
+    const playQueue = useCallback((items: PlayableMedia[], startIndex = 0, startPosition?: number) => {
         if (items.length === 0) return;
         setRadioSeed(null);
         setRadioLabel(null);
@@ -612,7 +615,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         queueRef.current = finalItems;
         queueIndexRef.current = finalIndex;
         if (usesNowPlayingScreen(finalItems[finalIndex])) setIsFullscreen(true);
-        playMediaRef.current(finalItems[finalIndex]);
+        const first = finalItems[finalIndex];
+        playMediaRef.current(startPosition && startPosition > 0 ? { ...first, startPosition } : first);
     }, [isShuffled]);
 
     const startRadio = useCallback((seed: RadioSeed, label: string, items: PlayableMedia[]) => {

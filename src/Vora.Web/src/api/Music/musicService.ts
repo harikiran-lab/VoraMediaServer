@@ -143,12 +143,15 @@ export interface MusicResumeItemVM extends RecentlyPlayedItemVM {
     source: MusicResumeSource;
     sourceId?: string | null;
     trackIndex: number;
+    trackId?: string;
+    positionSeconds?: number;
 }
 
 export interface MusicResumeQueueVM {
     source: MusicResumeSource;
     sourceId?: string | null;
     index: number;
+    positionSeconds?: number;
     tracks: ArtistTrackVM[];
 }
 
@@ -157,6 +160,7 @@ export interface MusicResumeSave {
     sourceId?: string;
     trackIds: string[];
     index: number;
+    positionSeconds?: number;
 }
 
 const serversWithoutResume = new Set<string>();
@@ -808,6 +812,12 @@ export const musicService = {
         } catch (err: unknown) {
             if (hasNoResumeEndpoint(err)) serversWithoutResume.add(resumeKey(serverId));
         }
+    },
+
+    // Takes one point off Continue Listening. Unlike a save it reports a
+    // failure, because the person asked for it and should hear if it did not happen.
+    hideResume: async (source: MusicResumeSource, sourceId: string | null | undefined, serverId?: string): Promise<void> => {
+        await apiClient.put(`/music/resume`, { source, sourceId: sourceId ?? undefined, trackIds: [], index: 0 }, { serverId });
     },
 
     // For You's Recently Played row, newest first.

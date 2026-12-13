@@ -19,6 +19,8 @@ import { seasonEpisodeLabel, seasonName } from '../../../utils/seasonLabel';
 import { reorderListProps, reorderRowProps, useTouchReorder } from '../../../hooks/useTouchReorder';
 import { mediaMenuTarget } from '../../../components/Media/ItemMenu/mediaItemMenu';
 import MediaMenuArea from '../../../components/Media/ItemMenu/MediaMenuArea';
+import { useMusicResumePoint } from '../../../hooks/useMusicResumePoint';
+import { resumeStart } from '../../../utils/musicResume';
 
 // Hosted inside the Music tab, a music playlist opens like a mix does: the tab
 // supplies the id and the way back (the Playlists or For You list it came from),
@@ -26,6 +28,7 @@ import MediaMenuArea from '../../../components/Media/ItemMenu/MediaMenuArea';
 export interface EmbeddedPlaylistHost {
     playlistId: string;
     savedCopy: boolean;
+    focusResume?: boolean;
     onLoaded: (name: string) => void;
     onDeleted: () => void;
     onOpenCopy: (copyId: string) => void;
@@ -51,6 +54,7 @@ export default function PlaylistDetailsPage({ host }: { host?: EmbeddedPlaylistH
     const [loading, setLoading] = useState(true);
     const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
     const [unavailable, setUnavailable] = useState(false);
+    const resumePoint = useMusicResumePoint('Playlist', playlist?.mediaType === 'Music' ? id : undefined, serverId);
 
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [editName, setEditName] = useState('');
@@ -209,12 +213,14 @@ export default function PlaylistDetailsPage({ host }: { host?: EmbeddedPlaylistH
         else addToQueue(items);
     };
 
-    const playTracks = (startIndex: number, shuffle: boolean) => {
+    const playTracks = (startIndex: number, shuffle: boolean, startPosition?: number) => {
         const queue = trackPlayables();
         if (queue.length === 0) return;
         if (shuffle !== isShuffled) toggleShuffle();
-        playQueue(queue, Math.max(0, Math.min(startIndex, queue.length - 1)));
+        playQueue(queue, Math.max(0, Math.min(startIndex, queue.length - 1)), startPosition);
     };
+
+    const resumeTrack = (index: number) => playTracks(index, false, resumeStart(resumePoint?.positionSeconds));
 
     const handlePlay = async () => {
         if (!selectedItem) return;
@@ -452,6 +458,9 @@ export default function PlaylistDetailsPage({ host }: { host?: EmbeddedPlaylistH
                         canEdit={canEdit}
                         headerActions={headerActions}
                         onPlay={playTracks}
+                        resume={resumePoint}
+                        focusResume={host?.focusResume ?? false}
+                        onResume={resumeTrack}
                         onQueue={queueTracks}
                         onRemove={handleRemoveItem}
                         draggedIndex={draggedIndex}

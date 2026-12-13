@@ -26,7 +26,10 @@ interface Props {
     isRadio: boolean;
 }
 
-const start = (props: Partial<Props> = {}) => renderHook((current: Props) => useMusicResumeSaver(current), {
+let position = 0;
+const readPosition = () => position;
+
+const start = (props: Partial<Props> = {}) => renderHook((current: Props) => useMusicResumeSaver({ ...current, readPosition }), {
     initialProps: { queue, queueIndex: 0, isPlaying: true, isRadio: false, ...props },
 });
 
@@ -35,6 +38,7 @@ const settle = () => vi.advanceTimersByTime(RESUME_SAVE_DELAY_MS);
 describe('saving where a music queue stopped', () => {
     beforeEach(() => {
         vi.useFakeTimers();
+        position = 0;
         saveResume.mockReset().mockResolvedValue(undefined);
     });
 
@@ -50,7 +54,7 @@ describe('saving where a music queue stopped', () => {
 
         vi.advanceTimersByTime(1);
         expect(saveResume).toHaveBeenCalledTimes(1);
-        expect(saveResume).toHaveBeenCalledWith({ source: 'Playlist', sourceId: 'p1', trackIds: ['a', 'b', 'c'], index: 0 }, 's1');
+        expect(saveResume).toHaveBeenCalledWith({ source: 'Playlist', sourceId: 'p1', trackIds: ['a', 'b', 'c'], index: 0, positionSeconds: 0 }, 's1');
     });
 
     it('sends one save for a burst of skips, with where the burst ended', () => {
@@ -101,7 +105,7 @@ describe('saving where a music queue stopped', () => {
         start({ queue: [song('a', { musicSource: undefined, serverId: 's2' })] });
         settle();
 
-        expect(saveResume).toHaveBeenCalledWith({ source: 'None', sourceId: undefined, trackIds: ['a'], index: 0 }, 's2');
+        expect(saveResume).toHaveBeenCalledWith({ source: 'None', sourceId: undefined, trackIds: ['a'], index: 0, positionSeconds: 0 }, 's2');
     });
 
     it('sends what it was about to when the player is closed, without waiting out the second', () => {
@@ -171,6 +175,63 @@ describe('saving where a music queue stopped', () => {
 
             expect(saveResume).toHaveBeenCalledTimes(1);
             expect(saveResume).toHaveBeenCalledWith(expect.objectContaining({ index: 2, trackIds: ['a', 'b', 'c'] }), 's1');
+        });
+    });
+
+    describe('the place in the song', () => {
+        it('is saved when playback pauses on the song', () => {
+            const { rerender } = start();
+            settle();
+            position = 83.46;
+            rerender({ queue, queueIndex: 0, isPlaying: false, isRadio: false });
+            settle();
+
+            expect(saveResume).toHaveBeenCalledTimes(2);
+            expect(saveResume).toHaveBeenLastCalledWith(expect.objectContaining({ index: 0, positionSeconds: 83.5 }), 's1');
+        });
+
+        it('starts at 0 on a new song, whatever the element still says', () => {
+            const { rerender } = start();
+            settle();
+            position = 200;
+            rerender({ queue, queueIndex: 1, isPlaying: true, isRadio: false });
+            settle();
+
+            expect(saveResume).toHaveBeenLastCalledWith(expect.objectContaining({ index: 1, positionSeconds: 0 }), 's1');
+        });
+
+        it('is sent straight away when the player closes, with where it closed', () => {
+            const { result, rerender } = start();
+            settle();
+
+            result.current.flush(142.04);
+            rerender({ queue: [], queueIndex: 0, isPlaying: false, isRadio: false });
+            settle();
+
+            expect(saveResume).toHaveBeenCalledTimes(2);
+            expect(saveResume).toHaveBeenLastCalledWith(expect.objectContaining({ trackIds: ['a', 'b', 'c'], index: 0, positionSeconds: 142 }), 's1');
+        });
+
+        it('is sent when the page goes away mid-song', () => {
+            const { rerender } = start();
+            settle();
+            rerender({ queue, queueIndex: 0, isPlaying: true, isRadio: false });
+            position = 61;
+
+            window.dispatchEvent(new Event('pagehide'));
+
+            expect(saveResume).toHaveBeenLastCalledWith(expect.objectContaining({ positionSeconds: 61 }), 's1');
+        });
+
+        it('is not sent for radio, even after a queue that was saved', () => {
+            const { result, rerender } = start();
+            settle();
+            rerender({ queue, queueIndex: 0, isPlaying: true, isRadio: true });
+            saveResume.mockClear();
+
+            result.current.flush(30);
+
+            expect(saveResume).not.toHaveBeenCalled();
         });
     });
 });

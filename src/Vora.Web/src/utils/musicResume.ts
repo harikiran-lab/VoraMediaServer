@@ -28,5 +28,35 @@ export function musicResumeSnapshot(queue: PlayableMedia[], index: number): Musi
 
 export function musicResumeKey(save: MusicResumeSave): string {
     const { trackIds } = save;
-    return [save.source, save.sourceId ?? '', save.index, trackIds.length, trackIds[0] ?? '', trackIds[trackIds.length - 1] ?? ''].join('|');
+    return [save.source, save.sourceId ?? '', save.index, Math.round(save.positionSeconds ?? 0), trackIds.length, trackIds[0] ?? '', trackIds[trackIds.length - 1] ?? ''].join('|');
+}
+
+// Where in a song a save puts it, to a tenth of a second. A time the element
+// could not give (NaN before it loads) is the start of the song.
+export function resumePosition(seconds: number): number {
+    return Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds * 10) / 10 : 0;
+}
+
+// Below this a resumed song simply starts again: a second or two in is not a
+// place anyone means to come back to.
+export const RESUME_MIN_SECONDS = 3;
+
+export function resumeStart(positionSeconds: number | null | undefined): number | undefined {
+    return positionSeconds && positionSeconds >= RESUME_MIN_SECONDS ? positionSeconds : undefined;
+}
+
+export type ResumeList = 'Playlist' | 'SmartPlaylist';
+
+// A Continue Listening point that came from a playlist or smart playlist the
+// profile can open, which its tile opens rather than plays.
+export function resumeListOf(item: { source: MusicResumeSave['source']; sourceId?: string | null }): { kind: ResumeList; id: string } | null {
+    if ((item.source === 'Playlist' || item.source === 'SmartPlaylist') && item.sourceId) return { kind: item.source, id: item.sourceId };
+    return null;
+}
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`;
+
+export function resumeHereText(positionSeconds: number): string {
+    const start = resumeStart(positionSeconds);
+    return start ? `Resume from ${clock(start)}` : 'You stopped here';
 }

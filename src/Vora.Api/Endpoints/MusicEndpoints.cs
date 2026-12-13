@@ -710,6 +710,7 @@ public static class MusicEndpoints
         public Guid? SourceId { get; set; }
         public List<Guid>? TrackIds { get; set; }
         public int Index { get; set; }
+        public double? PositionSeconds { get; set; }
     }
 
     private static async Task<IResult> SaveResumeAsync([FromBody] SaveMusicResumeRequest request, ClaimsPrincipal user, IMusicResumeManager manager)
@@ -718,7 +719,7 @@ public static class MusicEndpoints
         if (profileId == null) return Results.Forbid();
         if (request.Source == null || request.TrackIds == null) return Results.BadRequest();
 
-        var outcome = await manager.SaveAsync(profileId.Value, request.Source.Value, request.SourceId, request.TrackIds, request.Index);
+        var outcome = await manager.SaveAsync(profileId.Value, request.Source.Value, request.SourceId, request.TrackIds, request.Index, request.PositionSeconds ?? 0);
         return outcome == MusicResumeSaveOutcome.Invalid ? Results.BadRequest() : Results.NoContent();
     }
 
