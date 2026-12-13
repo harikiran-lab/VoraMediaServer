@@ -20,6 +20,7 @@ import { reorderListProps, reorderRowProps, useTouchReorder } from '../../../hoo
 import { mediaMenuTarget } from '../../../components/Media/ItemMenu/mediaItemMenu';
 import MediaMenuArea from '../../../components/Media/ItemMenu/MediaMenuArea';
 import { useMusicResumePoint } from '../../../hooks/useMusicResumePoint';
+import { useResumeMusic } from '../../../hooks/useResumeMusic';
 import { resumeStart } from '../../../utils/musicResume';
 
 // Hosted inside the Music tab, a music playlist opens like a mix does: the tab
@@ -55,6 +56,7 @@ export default function PlaylistDetailsPage({ host }: { host?: EmbeddedPlaylistH
     const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
     const [unavailable, setUnavailable] = useState(false);
     const resumePoint = useMusicResumePoint('Playlist', playlist?.mediaType === 'Music' ? id : undefined, serverId);
+    const resumeMusic = useResumeMusic(serverId);
 
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [editName, setEditName] = useState('');
@@ -461,6 +463,7 @@ export default function PlaylistDetailsPage({ host }: { host?: EmbeddedPlaylistH
                         resume={resumePoint}
                         focusResume={host?.focusResume ?? false}
                         onResume={resumeTrack}
+                        onResumeQueue={() => { if (id) resumeMusic({ source: 'Playlist', sourceId: id }).catch(err => console.error('Failed to continue listening', err)); }}
                         onQueue={queueTracks}
                         onRemove={handleRemoveItem}
                         draggedIndex={draggedIndex}

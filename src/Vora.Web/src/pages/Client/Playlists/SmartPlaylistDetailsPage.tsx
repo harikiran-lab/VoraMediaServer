@@ -18,6 +18,8 @@ import MediaCard from '../../../components/Client/Primitives/MediaCard';
 import ResumeHereLabel from '../../../components/Music/ResumeHereLabel';
 import { useMusicResumePoint, type MusicResumePoint } from '../../../hooks/useMusicResumePoint';
 import { useScrollIntoViewOnce } from '../../../hooks/useScrollIntoViewOnce';
+import { useResumeMusic } from '../../../hooks/useResumeMusic';
+import ResumeListButton from '../../../components/Music/ResumeListButton';
 import { resumeStart } from '../../../utils/musicResume';
 
 // Hosted inside the Music tab, a smart playlist opens like a mix does: the tab
@@ -44,6 +46,7 @@ export default function SmartPlaylistDetailsPage({ host }: { host?: EmbeddedSmar
     const [loading, setLoading] = useState(true);
     const [editing, setEditing] = useState(false);
     const resumePoint = useMusicResumePoint('SmartPlaylist', items?.mediaType === 'Music' ? id : undefined, serverId);
+    const resumeMusic = useResumeMusic(serverId);
 
     const load = useCallback(async (quietly = false) => {
         if (!id) return;
@@ -202,6 +205,12 @@ export default function SmartPlaylistDetailsPage({ host }: { host?: EmbeddedSmar
                         {detail.description && <p className="text-[var(--vora-text-muted)] mt-2">{detail.description}</p>}
                         <div className="text-sm text-[var(--vora-text-muted)] mt-3">{itemCount} {itemLabel} · auto-updates as your library changes</div>
                         <div className="flex flex-wrap gap-3 mt-4">
+                            {resumePoint && id && (
+                                <ResumeListButton
+                                    point={resumePoint}
+                                    onResume={() => { resumeMusic({ source: 'SmartPlaylist', sourceId: id }).catch(err => console.error('Failed to continue listening', err)); }}
+                                />
+                            )}
                             <button onClick={() => handlePlay(0)} disabled={itemCount === 0} className="px-6 py-2 bg-[var(--vora-accent-500)] hover:bg-[var(--vora-accent-hover)] text-[var(--vora-accent-contrast)] font-bold rounded shadow-[var(--vora-shadow-lg)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">{playLabel}</button>
                             {showShuffleBtn && (
                                 <button onClick={handleShuffle} disabled={itemCount === 0} className="px-4 py-2 bg-[var(--vora-bg-sunken)] hover:bg-[var(--vora-bg-raised)] text-[var(--vora-text-primary)] font-bold rounded cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">🔀 Shuffle</button>

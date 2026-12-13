@@ -21,7 +21,7 @@ public class MusicResumeRepositoryTests
     private async Task SaveAtAsync(MusicPlaySource source, Guid sourceId, int index, double positionSeconds, params Guid[] ids)
     {
         await using var db = NewContext();
-        await new MusicResumeRepository(db).SaveAsync(_profile, source, sourceId, ids, index, positionSeconds);
+        await new MusicResumeRepository(db).SaveAsync(_profile, source, sourceId, null, ids, index, positionSeconds);
     }
 
     private async Task<List<Domain.Entities.Media.MusicResumePoint>> AllAsync()

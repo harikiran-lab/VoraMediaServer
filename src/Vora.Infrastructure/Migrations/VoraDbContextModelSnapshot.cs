@@ -2348,6 +2348,10 @@ namespace Vora.Infrastructure.Migrations
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("SourceName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("TrackIds")
                         .IsRequired()
                         .HasColumnType("text");

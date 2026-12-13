@@ -7,16 +7,16 @@ namespace Vora.Infrastructure.Persistence.Repositories;
 
 public class MusicResumeRepository(VoraDbContext context) : IMusicResumeRepository
 {
-    public async Task SaveAsync(Guid profileId, MusicPlaySource source, Guid sourceId, IReadOnlyList<Guid> trackIds, int trackIndex, double positionSeconds)
+    public async Task SaveAsync(Guid profileId, MusicPlaySource source, Guid sourceId, string? sourceName, IReadOnlyList<Guid> trackIds, int trackIndex, double positionSeconds)
     {
         try
         {
-            await UpsertAsync(profileId, source, sourceId, trackIds, trackIndex, positionSeconds);
+            await UpsertAsync(profileId, source, sourceId, sourceName, trackIds, trackIndex, positionSeconds);
         }
         catch (DbUpdateException)
         {
             context.ChangeTracker.Clear();
-            await UpsertAsync(profileId, source, sourceId, trackIds, trackIndex, positionSeconds);
+            await UpsertAsync(profileId, source, sourceId, sourceName, trackIds, trackIndex, positionSeconds);
         }
 
         var stale = await context.MusicResumePoints
@@ -53,7 +53,7 @@ public class MusicResumeRepository(VoraDbContext context) : IMusicResumeReposito
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.ProfileId == profileId && p.Source == source && p.SourceId == sourceId);
 
-    private async Task UpsertAsync(Guid profileId, MusicPlaySource source, Guid sourceId, IReadOnlyList<Guid> trackIds, int trackIndex, double positionSeconds)
+    private async Task UpsertAsync(Guid profileId, MusicPlaySource source, Guid sourceId, string? sourceName, IReadOnlyList<Guid> trackIds, int trackIndex, double positionSeconds)
     {
         var point = await context.MusicResumePoints
             .FirstOrDefaultAsync(p => p.ProfileId == profileId && p.Source == source && p.SourceId == sourceId);
@@ -63,6 +63,7 @@ public class MusicResumeRepository(VoraDbContext context) : IMusicResumeReposito
             context.MusicResumePoints.Add(point);
         }
 
+        point.SourceName = sourceName;
         point.TrackIds = trackIds.ToList();
         point.TrackIndex = trackIndex;
         point.PositionSeconds = positionSeconds;

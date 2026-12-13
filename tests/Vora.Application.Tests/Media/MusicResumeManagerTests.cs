@@ -88,20 +88,20 @@ public class MusicResumeManagerTests
         var sourceId = Guid.NewGuid();
         var ids = Ids(3);
 
-        var outcome = await _manager.SaveAsync(_profileId, MusicPlaySource.Playlist, sourceId, ids, 1, 0);
+        var outcome = await _manager.SaveAsync(_profileId, MusicPlaySource.Playlist, sourceId, null, ids, 1, 0);
 
         outcome.Should().Be(MusicResumeSaveOutcome.Saved);
-        await _points.Received(1).SaveAsync(_profileId, MusicPlaySource.Playlist, sourceId, Arg.Is<IReadOnlyList<Guid>>(l => l.SequenceEqual(ids)), 1, 0);
+        await _points.Received(1).SaveAsync(_profileId, MusicPlaySource.Playlist, sourceId, null, Arg.Is<IReadOnlyList<Guid>>(l => l.SequenceEqual(ids)), 1, 0);
         await _notifier.Received(1).NotifyMusicResumeUpdatedAsync(_profileId);
     }
 
     [Fact]
     public async Task A_queue_with_no_source_is_kept_under_the_empty_source_whatever_id_comes_with_it()
     {
-        var outcome = await _manager.SaveAsync(_profileId, MusicPlaySource.None, Guid.NewGuid(), Ids(2), 0, 0);
+        var outcome = await _manager.SaveAsync(_profileId, MusicPlaySource.None, Guid.NewGuid(), null, Ids(2), 0, 0);
 
         outcome.Should().Be(MusicResumeSaveOutcome.Saved);
-        await _points.Received(1).SaveAsync(_profileId, MusicPlaySource.None, Guid.Empty, Arg.Any<IReadOnlyList<Guid>>(), 0, 0);
+        await _points.Received(1).SaveAsync(_profileId, MusicPlaySource.None, Guid.Empty, null, Arg.Any<IReadOnlyList<Guid>>(), 0, 0);
     }
 
     [Theory]
@@ -109,19 +109,21 @@ public class MusicResumeManagerTests
     [InlineData(MusicPlaySource.SmartPlaylist)]
     [InlineData(MusicPlaySource.Mix)]
     [InlineData(MusicPlaySource.Album)]
+    [InlineData(MusicPlaySource.Artist)]
+    [InlineData(MusicPlaySource.Mood)]
     public async Task A_source_other_than_none_needs_its_id(MusicPlaySource source)
     {
-        (await _manager.SaveAsync(_profileId, source, null, Ids(2), 0, 0)).Should().Be(MusicResumeSaveOutcome.Invalid);
-        (await _manager.SaveAsync(_profileId, source, Guid.Empty, Ids(2), 0, 0)).Should().Be(MusicResumeSaveOutcome.Invalid);
+        (await _manager.SaveAsync(_profileId, source, null, null, Ids(2), 0, 0)).Should().Be(MusicResumeSaveOutcome.Invalid);
+        (await _manager.SaveAsync(_profileId, source, Guid.Empty, null, Ids(2), 0, 0)).Should().Be(MusicResumeSaveOutcome.Invalid);
 
-        await _points.DidNotReceiveWithAnyArgs().SaveAsync(default, default, default, default!, default, default);
+        await _points.DidNotReceiveWithAnyArgs().SaveAsync(default, default, default, default, default!, default, default);
         await _notifier.DidNotReceiveWithAnyArgs().NotifyMusicResumeUpdatedAsync(default);
     }
 
     [Fact]
     public async Task An_unknown_source_is_invalid()
     {
-        (await _manager.SaveAsync(_profileId, (MusicPlaySource)99, Guid.NewGuid(), Ids(2), 0, 0)).Should().Be(MusicResumeSaveOutcome.Invalid);
+        (await _manager.SaveAsync(_profileId, (MusicPlaySource)99, Guid.NewGuid(), null, Ids(2), 0, 0)).Should().Be(MusicResumeSaveOutcome.Invalid);
     }
 
     [Theory]
@@ -130,15 +132,15 @@ public class MusicResumeManagerTests
     [InlineData(40)]
     public async Task An_index_outside_the_queue_is_invalid(int index)
     {
-        (await _manager.SaveAsync(_profileId, MusicPlaySource.Mix, Guid.NewGuid(), Ids(3), index, 0)).Should().Be(MusicResumeSaveOutcome.Invalid);
+        (await _manager.SaveAsync(_profileId, MusicPlaySource.Mix, Guid.NewGuid(), null, Ids(3), index, 0)).Should().Be(MusicResumeSaveOutcome.Invalid);
 
-        await _points.DidNotReceiveWithAnyArgs().SaveAsync(default, default, default, default!, default, default);
+        await _points.DidNotReceiveWithAnyArgs().SaveAsync(default, default, default, default, default!, default, default);
     }
 
     [Fact]
     public async Task More_songs_than_the_server_accepts_is_invalid()
     {
-        var outcome = await _manager.SaveAsync(_profileId, MusicPlaySource.Mix, Guid.NewGuid(), Ids(MusicResumeLimits.MaxAccepted + 1), 0, 0);
+        var outcome = await _manager.SaveAsync(_profileId, MusicPlaySource.Mix, Guid.NewGuid(), null, Ids(MusicResumeLimits.MaxAccepted + 1), 0, 0);
 
         outcome.Should().Be(MusicResumeSaveOutcome.Invalid);
     }
@@ -148,11 +150,11 @@ public class MusicResumeManagerTests
     {
         var sourceId = Guid.NewGuid();
 
-        var outcome = await _manager.SaveAsync(_profileId, MusicPlaySource.Playlist, sourceId, new List<Guid>(), 0, 0);
+        var outcome = await _manager.SaveAsync(_profileId, MusicPlaySource.Playlist, sourceId, null, new List<Guid>(), 0, 0);
 
         outcome.Should().Be(MusicResumeSaveOutcome.Cleared);
         await _points.Received(1).RemoveAsync(_profileId, MusicPlaySource.Playlist, sourceId);
-        await _points.DidNotReceiveWithAnyArgs().SaveAsync(default, default, default, default!, default, default);
+        await _points.DidNotReceiveWithAnyArgs().SaveAsync(default, default, default, default, default!, default, default);
         await _notifier.Received(1).NotifyMusicResumeUpdatedAsync(_profileId);
     }
 
@@ -167,9 +169,9 @@ public class MusicResumeManagerTests
         var ids = Ids(count);
         IReadOnlyList<Guid>? saved = null;
         var savedIndex = -1;
-        await _points.SaveAsync(_profileId, MusicPlaySource.Album, Arg.Any<Guid>(), Arg.Do<IReadOnlyList<Guid>>(l => saved = l), Arg.Do<int>(i => savedIndex = i), Arg.Any<double>());
+        await _points.SaveAsync(_profileId, MusicPlaySource.Album, Arg.Any<Guid>(), Arg.Any<string?>(), Arg.Do<IReadOnlyList<Guid>>(l => saved = l), Arg.Do<int>(i => savedIndex = i), Arg.Any<double>());
 
-        await _manager.SaveAsync(_profileId, MusicPlaySource.Album, Guid.NewGuid(), ids, index, 0);
+        await _manager.SaveAsync(_profileId, MusicPlaySource.Album, Guid.NewGuid(), null, ids, index, 0);
 
         saved.Should().NotBeNull();
         saved!.Count.Should().Be(expectedLength);
@@ -183,7 +185,7 @@ public class MusicResumeManagerTests
     {
         _notifier.NotifyMusicResumeUpdatedAsync(_profileId).Returns(Task.FromException(new InvalidOperationException("hub down")));
 
-        var outcome = await _manager.SaveAsync(_profileId, MusicPlaySource.Mix, Guid.NewGuid(), Ids(2), 0, 0);
+        var outcome = await _manager.SaveAsync(_profileId, MusicPlaySource.Mix, Guid.NewGuid(), null, Ids(2), 0, 0);
 
         outcome.Should().Be(MusicResumeSaveOutcome.Saved);
     }
@@ -307,7 +309,7 @@ public class MusicResumeManagerTests
         Point(MusicPlaySource.Mix, sourceId, 2, 1, two, one, three);
         _liked.Add(one.Id);
 
-        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Mix, sourceId);
+        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Mix, sourceId, null);
 
         queue.Should().NotBeNull();
         queue!.Source.Should().Be(MusicPlaySource.Mix);
@@ -328,7 +330,7 @@ public class MusicResumeManagerTests
         Point(MusicPlaySource.Playlist, sourceId, 1, 1, one, gone, three, four);
         _tracks.Remove(gone);
 
-        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, sourceId);
+        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, sourceId, null);
 
         queue!.Tracks.Select(t => t.Title).Should().Equal("One", "Three", "Four");
         queue.Index.Should().Be(1);
@@ -344,7 +346,7 @@ public class MusicResumeManagerTests
         Point(MusicPlaySource.Playlist, sourceId, 2, 1, one, two, gone);
         _tracks.Remove(gone);
 
-        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, sourceId);
+        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, sourceId, null);
 
         queue!.Tracks.Select(t => t.Title).Should().Equal("One", "Two");
         queue.Index.Should().Be(0);
@@ -356,7 +358,7 @@ public class MusicResumeManagerTests
         var one = Song("One");
         Point(MusicPlaySource.None, Guid.Empty, 0, 1, one);
 
-        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.None, Guid.NewGuid());
+        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.None, Guid.NewGuid(), null);
 
         queue!.Source.Should().Be(MusicPlaySource.None);
         queue.SourceId.Should().BeNull();
@@ -371,9 +373,9 @@ public class MusicResumeManagerTests
         Point(MusicPlaySource.Playlist, sourceId, 0, 1, one);
         _tracks.Clear();
 
-        (await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, Guid.NewGuid())).Should().BeNull();
-        (await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, null)).Should().BeNull();
-        (await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, sourceId)).Should().BeNull();
+        (await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, Guid.NewGuid(), null)).Should().BeNull();
+        (await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, null, null)).Should().BeNull();
+        (await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, sourceId, null)).Should().BeNull();
     }
 
     [Fact]
@@ -398,9 +400,9 @@ public class MusicResumeManagerTests
     {
         var sourceId = Guid.NewGuid();
 
-        await _manager.SaveAsync(_profileId, MusicPlaySource.Playlist, sourceId, Ids(3), 1, sent);
+        await _manager.SaveAsync(_profileId, MusicPlaySource.Playlist, sourceId, null, Ids(3), 1, sent);
 
-        await _points.Received(1).SaveAsync(_profileId, MusicPlaySource.Playlist, sourceId, Arg.Any<IReadOnlyList<Guid>>(), 1, stored);
+        await _points.Received(1).SaveAsync(_profileId, MusicPlaySource.Playlist, sourceId, null, Arg.Any<IReadOnlyList<Guid>>(), 1, stored);
     }
 
     [Fact]
@@ -425,7 +427,7 @@ public class MusicResumeManagerTests
         var sourceId = Guid.NewGuid();
         Point(MusicPlaySource.Playlist, sourceId, 1, 1, one, two).PositionSeconds = 95;
 
-        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, sourceId);
+        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, sourceId, null);
 
         queue!.Index.Should().Be(1);
         queue.PositionSeconds.Should().Be(95);
@@ -441,9 +443,79 @@ public class MusicResumeManagerTests
         Point(MusicPlaySource.Playlist, sourceId, 1, 1, one, gone, three).PositionSeconds = 95;
         _tracks.Remove(gone);
 
-        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, sourceId);
+        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Playlist, sourceId, null);
 
         queue!.Tracks[queue.Index].Title.Should().Be("Three");
         queue.PositionSeconds.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_mood_is_kept_by_its_name_whatever_its_case_and_shows_as_itself()
+    {
+        var one = Song("One");
+        var two = Song("Two");
+
+        await _manager.SaveAsync(_profileId, MusicPlaySource.Mood, null, " Chill ", new[] { one.Id, two.Id }, 1, 30);
+
+        var key = MusicResumeManager.MoodKey("Chill");
+        MusicResumeManager.MoodKey("chill").Should().Be(key);
+        await _points.Received(1).SaveAsync(_profileId, MusicPlaySource.Mood, key, "Chill", Arg.Any<IReadOnlyList<Guid>>(), 1, 30);
+
+        Point(MusicPlaySource.Mood, key, 1, 1, one, two).SourceName = "Chill";
+        var tile = (await _manager.GetItemsAsync(_profileId, PlaylistAccessFilter.Unrestricted, 10)).Single();
+
+        tile.Title.Should().Be("Chill");
+        tile.Subtitle.Should().Be("Two");
+        tile.Source.Should().Be(MusicPlaySource.Mood);
+        tile.SourceId.Should().Be(key);
+        tile.SourceName.Should().Be("Chill");
+    }
+
+    [Fact]
+    public async Task A_mood_needs_its_name_to_be_saved_but_not_to_be_cleared()
+    {
+        var key = MusicResumeManager.MoodKey("Chill");
+
+        (await _manager.SaveAsync(_profileId, MusicPlaySource.Mood, key, null, Ids(2), 0, 0)).Should().Be(MusicResumeSaveOutcome.Invalid);
+        (await _manager.SaveAsync(_profileId, MusicPlaySource.Mood, null, new string('m', MusicResumeLimits.MaxSourceName + 1), Ids(2), 0, 0)).Should().Be(MusicResumeSaveOutcome.Invalid);
+        (await _manager.SaveAsync(_profileId, MusicPlaySource.Mood, key, null, new List<Guid>(), 0, 0)).Should().Be(MusicResumeSaveOutcome.Cleared);
+
+        await _points.Received(1).RemoveAsync(_profileId, MusicPlaySource.Mood, key);
+    }
+
+    [Fact]
+    public async Task An_artist_shows_as_the_artist_with_the_song_it_stopped_on()
+    {
+        var one = Song("One");
+        var artist = new Artist { Id = Guid.NewGuid(), Name = "Radiohead", ArtworkUrl = "/radiohead.jpg" };
+        _music.GetArtistByIdAsync(artist.Id, Arg.Any<MusicAccessFilter>()).Returns(artist);
+        Point(MusicPlaySource.Artist, artist.Id, 0, 1, one);
+
+        var tile = (await _manager.GetItemsAsync(_profileId, PlaylistAccessFilter.Unrestricted, 10)).Single();
+
+        tile.Title.Should().Be("Radiohead");
+        tile.Subtitle.Should().Be("One");
+        tile.ArtworkUrl.Should().Be("/radiohead.jpg");
+        tile.SourceId.Should().Be(artist.Id);
+    }
+
+    [Fact]
+    public async Task An_artist_the_profile_cannot_see_is_left_out()
+    {
+        var one = Song("One");
+        Point(MusicPlaySource.Artist, Guid.NewGuid(), 0, 1, one);
+
+        (await _manager.GetItemsAsync(_profileId, PlaylistAccessFilter.Unrestricted, 10)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_mood_queue_is_found_by_its_name()
+    {
+        var one = Song("One");
+        Point(MusicPlaySource.Mood, MusicResumeManager.MoodKey("Chill"), 0, 1, one).SourceName = "Chill";
+
+        var queue = await _manager.GetQueueAsync(_profileId, new MusicAccessFilter(), MusicPlaySource.Mood, null, "CHILL");
+
+        queue!.Tracks.Select(t => t.Title).Should().Equal("One");
     }
 }

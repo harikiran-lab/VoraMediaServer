@@ -64,7 +64,7 @@ describe('MusicMoodView', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Play' }));
 
         expect(toggleShuffle).toHaveBeenCalledTimes(1);
-        expect(playArtistTrackList).toHaveBeenCalledWith(tracks, 0);
+        expect(playArtistTrackList).toHaveBeenCalledWith(tracks, 0, { type: 'Mood', id: 'chill' });
     });
 
     it('shuffles from every song with the mood, not just the ones shown', async () => {
@@ -75,7 +75,7 @@ describe('MusicMoodView', () => {
 
         fireEvent.click(await screen.findByRole('button', { name: 'Shuffle' }));
 
-        await waitFor(() => expect(playArtistTrackList).toHaveBeenCalledWith(shuffled, 0));
+        await waitFor(() => expect(playArtistTrackList).toHaveBeenCalledWith(shuffled, 0, { type: 'Mood', id: 'chill' }));
         expect(mocks.getMoodShuffle).toHaveBeenCalledWith('chill', 100, undefined);
         expect(toggleShuffle).toHaveBeenCalledTimes(1);
     });

@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { StorageKeys, SessionKeys, getProfileIdFromToken } from '../../../utils/storageKeys';
-import { musicService, type ArtistVM, type AlbumVM, type TrackVM, type ArtistTrackVM, type MusicSearchResultVM, type GeneratedMixSummaryVM, type GeneratedMixDetailVM, type BecauseYouPlayedRowVM, type RadioSeed, type StationVM, type YearRecapVM, type GenreSummaryVM, type GenreContentVM, type MoodSummaryVM, type ServerPlaybackSessionVM, type AudioQualityVM, type MusicResumeItemVM } from '../../../api/Music/musicService';
+import { musicService, type ArtistVM, type AlbumVM, type TrackVM, type ArtistTrackVM, type MusicSearchResultVM, type GeneratedMixSummaryVM, type GeneratedMixDetailVM, type BecauseYouPlayedRowVM, type RadioSeed, type StationVM, type YearRecapVM, type GenreSummaryVM, type GenreContentVM, type MoodSummaryVM, type ServerPlaybackSessionVM, type AudioQualityVM, type MusicResumeItemVM, type MusicResumeTarget, type MusicSource } from '../../../api/Music/musicService';
 import { mediaService } from '../../../api/Media/mediaService';
 import { usePlayer, type PlayableMedia } from '../../../contexts/usePlayer';
 import { serverVault } from '../../../utils/serverVault';
@@ -37,6 +37,8 @@ import { useRecentlyPlayed, RECENTLY_PLAYED_LIMIT } from './Music/useRecentlyPla
 import { useMusicResume } from './Music/useMusicResume';
 import { useResumeMusic } from '../../../hooks/useResumeMusic';
 import { useHideMusicResume } from '../../../hooks/useHideMusicResume';
+import { useMusicResumePoint } from '../../../hooks/useMusicResumePoint';
+import ResumeListButton from '../../../components/Music/ResumeListButton';
 import MusicArtistsGrid from './Music/MusicArtistsGrid';
 import MusicAlbumsView from './Music/MusicAlbumsView';
 import { trackSubtitle } from '../../../utils/trackSubtitle';
@@ -117,6 +119,11 @@ export default function MusicTab() {
             });
     }, [resumeMusic, reloadContinueListening]);
     const hideMusicResume = useHideMusicResume(serverId);
+    const artistResume = useMusicResumePoint('Artist', nav.view === 'artist' ? nav.artistId : undefined, serverId);
+    const moodResume = useMusicResumePoint('Mood', nav.view === 'mood' ? nav.mood : undefined, serverId);
+    const resumeHere = (target: MusicResumeTarget) => {
+        resumeMusic(target).catch(err => console.error('Failed to continue listening', err));
+    };
     const hideListening = useCallback((item: MusicResumeItemVM) => {
         void hideMusicResume(item).then(hidden => { if (hidden) reloadContinueListening(); });
     }, [hideMusicResume, reloadContinueListening]);
@@ -669,7 +676,7 @@ export default function MusicTab() {
         playQueue(items, startIndex);
     };
 
-    const buildPlayableForArtistTrack = useCallback((t: ArtistTrackVM, artistName?: string): PlayableMedia => {
+    const buildPlayableForArtistTrack = useCallback((t: ArtistTrackVM, artistName?: string, source?: MusicSource): PlayableMedia => {
         const server = serverId ? serverVault.getServer(serverId) : serverVault.getActiveServer();
         const baseUrl = server?.url || (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/api\/?$/, '') || '';
         return {
@@ -680,13 +687,14 @@ export default function MusicTab() {
             streamUrl: musicService.getTrackStreamUrl(t.id, baseUrl, audioQualityStore.get()),
             serverId: server?.id,
             container: 'audio',
-            playbackContextType: 'Music'
+            playbackContextType: 'Music',
+            musicSource: source
         };
     }, [serverId]);
 
-    const playArtistTrackList = useCallback((tracks: ArtistTrackVM[], startIndex: number) => {
+    const playArtistTrackList = useCallback((tracks: ArtistTrackVM[], startIndex: number, source?: MusicSource) => {
         if (tracks.length === 0) return;
-        const items = tracks.map(t => buildPlayableForArtistTrack(t));
+        const items = tracks.map(t => buildPlayableForArtistTrack(t, undefined, source));
         playQueue(items, Math.max(0, Math.min(startIndex, items.length - 1)));
     }, [buildPlayableForArtistTrack, playQueue]);
 
@@ -695,7 +703,7 @@ export default function MusicTab() {
         try {
             const artistTracks = await musicService.getArtistTracks(currentArtist.id, serverId);
             if (artistTracks.length === 0) return;
-            const items = artistTracks.map(t => buildPlayableForArtistTrack(t, currentArtist.name));
+            const items = artistTracks.map(t => buildPlayableForArtistTrack(t, currentArtist.name, { type: 'Artist', id: currentArtist.id }));
             if (shuffle && !isShuffled) {
                 toggleShuffle();
             } else if (!shuffle && isShuffled) {
@@ -968,6 +976,9 @@ export default function MusicTab() {
                     onEditAlbum={(album) => setEditing({ kind: 'album', album })}
                     updateNav={updateNav}
                     currentArtistId={nav.artistId}
+                    resumeAction={artistResume && nav.artistId
+                        ? <ResumeListButton point={artistResume} onResume={() => resumeHere({ source: 'Artist', sourceId: nav.artistId })} />
+                        : null}
                 />
             )}
 
@@ -1112,6 +1123,9 @@ export default function MusicTab() {
                     playArtistTrackList={playArtistTrackList}
                     formatDuration={formatDuration}
                     onMissing={resetToRootView}
+                    resumeAction={moodResume && nav.mood
+                        ? <ResumeListButton point={moodResume} onResume={() => resumeHere({ source: 'Mood', sourceName: nav.mood })} />
+                        : null}
                 />
             )}
 

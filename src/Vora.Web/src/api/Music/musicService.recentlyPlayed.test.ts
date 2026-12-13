@@ -38,4 +38,15 @@ describe('Recently Played', () => {
 
         expect(mocks.post).toHaveBeenCalledWith('/music/tracks/t1/played', { durationListenedSeconds: 40, completed: false }, { serverId: undefined });
     });
+
+    it('reports a play from an artist or a mood without a source, which only Continue Listening keeps', async () => {
+        mocks.post.mockResolvedValue({ data: { recorded: true } });
+
+        await musicService.recordPlay('t1', 200, true, 'server-1', { type: 'Mood', id: 'Chill' });
+        await musicService.recordPlay('t2', 200, true, 'server-1', { type: 'Artist', id: 'ar1' });
+
+        expect(mocks.post).toHaveBeenNthCalledWith(1, '/music/tracks/t1/played', { durationListenedSeconds: 200, completed: true }, { serverId: 'server-1' });
+        expect(mocks.post).toHaveBeenNthCalledWith(2, '/music/tracks/t2/played', { durationListenedSeconds: 200, completed: true }, { serverId: 'server-1' });
+    });
 });
+

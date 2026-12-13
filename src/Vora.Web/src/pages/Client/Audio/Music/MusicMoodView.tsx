@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { musicService, type ArtistTrackVM, type MoodTracksVM } from '../../../../api/Music/musicService';
+import type { ReactNode } from 'react';
+import { musicService, type ArtistTrackVM, type MoodTracksVM, type MusicSource } from '../../../../api/Music/musicService';
 import { ShuffleIcon } from '../../../../components/Client/Primitives/ActionIcons';
 import BrowseTile from './BrowseTile';
 import MusicTrackRow from './MusicTrackRow';
@@ -13,9 +14,10 @@ interface MusicMoodViewProps {
     refreshKey: number;
     isShuffled: boolean;
     toggleShuffle: () => void;
-    playArtistTrackList: (tracks: ArtistTrackVM[], startIndex: number) => void;
+    playArtistTrackList: (tracks: ArtistTrackVM[], startIndex: number, source?: MusicSource) => void;
     formatDuration: (seconds?: number) => string;
     onMissing: () => void;
+    resumeAction?: ReactNode;
 }
 
 const songCount = (count: number) => `${count.toLocaleString()} ${count === 1 ? 'song' : 'songs'}`;
@@ -29,7 +31,9 @@ export default function MusicMoodView({
     playArtistTrackList,
     formatDuration,
     onMissing,
+    resumeAction,
 }: MusicMoodViewProps) {
+    const source: MusicSource = { type: 'Mood', id: mood };
     const [page, setPage] = useState<MoodTracksVM | null>(null);
     const [tracks, setTracks] = useState<ArtistTrackVM[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -75,7 +79,7 @@ export default function MusicMoodView({
             const shuffled = await musicService.getMoodShuffle(mood, MOOD_SHUFFLE_SIZE, serverId);
             if (shuffled.length === 0) return;
             if (!isShuffled) toggleShuffle();
-            playArtistTrackList(shuffled, 0);
+            playArtistTrackList(shuffled, 0, source);
         } catch {
             setError('Could not shuffle this mood. Try again in a moment.');
         }
@@ -98,11 +102,12 @@ export default function MusicMoodView({
                     <p className="text-sm text-[var(--vora-text-secondary)] mt-2">{songCount(page.totalCount)}, most listened first</p>
                     {tracks.length > 0 && (
                         <div className="flex flex-wrap items-center gap-2 mt-4 justify-center sm:justify-start">
+                            {resumeAction}
                             <button
                                 type="button"
                                 onClick={() => {
                                     if (isShuffled) toggleShuffle();
-                                    playArtistTrackList(tracks, 0);
+                                    playArtistTrackList(tracks, 0, source);
                                 }}
                                 className="text-sm px-4 py-2 bg-[var(--vora-accent-500)] hover:bg-[var(--vora-accent-hover)] text-[var(--vora-accent-contrast)] font-bold rounded transition-colors cursor-pointer flex items-center gap-2"
                             >
@@ -135,7 +140,7 @@ export default function MusicMoodView({
                             key={t.id}
                             track={t}
                             position={idx + 1}
-                            onPlay={() => playArtistTrackList(tracks, idx)}
+                            onPlay={() => playArtistTrackList(tracks, idx, source)}
                             formatDuration={formatDuration}
                         />
                     ))}

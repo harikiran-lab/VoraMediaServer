@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayableMedia } from '../contexts/usePlayer';
-import { musicResumeKey, musicResumeSnapshot, resumeHereText, resumeListOf, resumePosition, resumeStart, resumeWindow, RESUME_MAX_QUEUE } from './musicResume';
+import { musicResumeKey, musicResumeSnapshot, resumeButtonText, resumeHereText, resumeListOf, resumePosition, resumeStart, resumeWindow, RESUME_MAX_QUEUE } from './musicResume';
 
 const song = (id: string, musicSource?: PlayableMedia['musicSource']): PlayableMedia => ({
     id,
@@ -120,6 +120,25 @@ describe('a point a tile opens', () => {
         expect(resumeListOf({ source: 'Mix', sourceId: 'm1' })).toBeNull();
         expect(resumeListOf({ source: 'Album', sourceId: 'a1' })).toBeNull();
         expect(resumeListOf({ source: 'Playlist', sourceId: null })).toBeNull();
+    });
+});
+
+describe('a mood queue', () => {
+    it('is saved by the mood name and cleared the same way', () => {
+        const song = (id: string) => ({ id, title: id, streamUrl: '', playbackContextType: 'Music', musicSource: { type: 'Mood' as const, id: 'Chill' } });
+
+        expect(musicResumeSnapshot([song('a'), song('b')], 1)).toEqual({ source: 'Mood', sourceName: 'Chill', trackIds: ['a', 'b'], index: 1 });
+    });
+
+    it('opens the mood and the artist its tile is for', () => {
+        expect(resumeListOf({ source: 'Mood', sourceId: 'k1', sourceName: 'Chill' })).toEqual({ kind: 'Mood', id: 'Chill' });
+        expect(resumeListOf({ source: 'Mood', sourceId: 'k1' })).toBeNull();
+        expect(resumeListOf({ source: 'Artist', sourceId: 'ar1' })).toEqual({ kind: 'Artist', id: 'ar1' });
+    });
+
+    it('names the song and the place on the Resume button', () => {
+        expect(resumeButtonText({ trackTitle: 'Airbag', positionSeconds: 83 })).toBe('Resume Airbag · 1:23');
+        expect(resumeButtonText({ trackTitle: 'Airbag', positionSeconds: 0 })).toBe('Resume Airbag');
     });
 });
 

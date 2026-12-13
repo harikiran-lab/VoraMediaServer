@@ -23,12 +23,13 @@ export function musicResumeSnapshot(queue: PlayableMedia[], index: number): Musi
 
     const window = resumeWindow(songs.map(song => song.id), position);
     const source = current.musicSource;
+    if (source?.type === 'Mood') return { source: 'Mood', sourceName: source.id, trackIds: window.ids, index: window.index };
     return { source: source?.type ?? 'None', sourceId: source?.id, trackIds: window.ids, index: window.index };
 }
 
 export function musicResumeKey(save: MusicResumeSave): string {
     const { trackIds } = save;
-    return [save.source, save.sourceId ?? '', save.index, Math.round(save.positionSeconds ?? 0), trackIds.length, trackIds[0] ?? '', trackIds[trackIds.length - 1] ?? ''].join('|');
+    return [save.source, save.sourceId ?? save.sourceName ?? '', save.index, Math.round(save.positionSeconds ?? 0), trackIds.length, trackIds[0] ?? '', trackIds[trackIds.length - 1] ?? ''].join('|');
 }
 
 // Where in a song a save puts it, to a tenth of a second. A time the element
@@ -45,12 +46,14 @@ export function resumeStart(positionSeconds: number | null | undefined): number 
     return positionSeconds && positionSeconds >= RESUME_MIN_SECONDS ? positionSeconds : undefined;
 }
 
-export type ResumeList = 'Playlist' | 'SmartPlaylist';
+export type ResumeList = 'Playlist' | 'SmartPlaylist' | 'Artist' | 'Mood';
 
-// A Continue Listening point that came from a playlist or smart playlist the
-// profile can open, which its tile opens rather than plays.
-export function resumeListOf(item: { source: MusicResumeSave['source']; sourceId?: string | null }): { kind: ResumeList; id: string } | null {
-    if ((item.source === 'Playlist' || item.source === 'SmartPlaylist') && item.sourceId) return { kind: item.source, id: item.sourceId };
+// A Continue Listening point that came from a playlist, smart playlist, artist
+// or mood the profile can open, which its tile opens rather than plays. A
+// mood is opened by its name.
+export function resumeListOf(item: { source: MusicResumeSave['source']; sourceId?: string | null; sourceName?: string | null }): { kind: ResumeList; id: string } | null {
+    if (item.source === 'Mood') return item.sourceName ? { kind: 'Mood', id: item.sourceName } : null;
+    if ((item.source === 'Playlist' || item.source === 'SmartPlaylist' || item.source === 'Artist') && item.sourceId) return { kind: item.source, id: item.sourceId };
     return null;
 }
 
@@ -59,4 +62,9 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${Math.floor(sec
 export function resumeHereText(positionSeconds: number): string {
     const start = resumeStart(positionSeconds);
     return start ? `Resume from ${clock(start)}` : 'You stopped here';
+}
+
+export function resumeButtonText(point: { trackTitle: string; positionSeconds: number }): string {
+    const start = resumeStart(point.positionSeconds);
+    return start ? `Resume ${point.trackTitle} · ${clock(start)}` : `Resume ${point.trackTitle}`;
 }
