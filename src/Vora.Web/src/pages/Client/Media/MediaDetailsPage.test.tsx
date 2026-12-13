@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
     markAsPlayed: vi.fn<(id: string, played: boolean) => Promise<void>>(),
     setRating: vi.fn<(id: string, rating: number | null) => Promise<void>>(),
     startSession: vi.fn<(mediaId: string, deviceId: string, start: number) => Promise<{ sessionId: string; streamUrl: string }>>(),
+    startExtraSession: vi.fn<(extraId: string) => Promise<{ sessionId: string; streamUrl: string }>>(),
     alert: vi.fn<(message: string) => Promise<void>>(),
 }));
 
@@ -25,7 +26,10 @@ vi.mock('../../../api/Media/mediaService', () => ({
     },
 }));
 vi.mock('../../../api/Streaming/streamingService', () => ({
-    streamingService: { startSession: (mediaId: string, deviceId: string, start: number) => api.startSession(mediaId, deviceId, start) },
+    streamingService: {
+        startSession: (mediaId: string, deviceId: string, start: number) => api.startSession(mediaId, deviceId, start),
+        startExtraSession: (extraId: string) => api.startExtraSession(extraId),
+    },
 }));
 const watchlist = vi.hoisted(() => ({
     check: vi.fn<(target: { mediaItemId: string }) => Promise<boolean>>(),
@@ -169,6 +173,7 @@ beforeEach(() => {
     api.markAsPlayed.mockReset().mockResolvedValue(undefined);
     api.setRating.mockReset().mockResolvedValue(undefined);
     api.startSession.mockReset().mockResolvedValue({ sessionId: 'session', streamUrl: '/play' });
+    api.startExtraSession.mockReset().mockResolvedValue({ sessionId: 'extra-session', streamUrl: '/play-extra' });
     api.getUpNext.mockReset().mockImplementation(id => Promise.resolve(id === 'season-2'
         ? { nextItem: { id: 'ep-1', title: 'Anjin', type: 'Episode', seasonNumber: 2, episodeNumber: 1 }, relatedLists: [] }
         : { nextItem: { id: 'ep-2', title: 'Servants of Two Masters', type: 'Episode', seasonNumber: 1, episodeNumber: 2 }, relatedLists: [] }));
@@ -228,7 +233,7 @@ describe('the trailer in place of the backdrop', () => {
         const started = deferred<{ sessionId: string; streamUrl: string }>();
         api.startSession.mockReturnValue(started.promise);
         openDune();
-        fireEvent.click(await screen.findByRole('button', { name: /^Play/ }));
+        fireEvent.click(await screen.findByRole('button', { name: /^Play(?! trailer)/ }));
 
         await waitFor(() => expect(backdrop.last?.active).toBe(false));
 
@@ -502,6 +507,54 @@ describe('a show page', () => {
 
         const hero = await screen.findByRole('banner');
         expect(within(hero).getByRole('button', { name: 'Resume S1 E2 20:50' })).toBeInTheDocument();
+    });
+});
+
+describe("a show's trailer and extras", () => {
+    const trailerFile = { id: 'trailer-file', title: 'Official Trailer', extraType: 'Trailer' };
+    const featurette = { id: 'featurette-file', title: 'Making Shōgun', extraType: 'Featurette' };
+    const onlineTrailer = { videoKey: 'yt-key', name: 'Teaser', site: 'YouTube', type: 'Trailer' };
+
+    it("plays the show's own trailer file from Play trailer, and previews it behind the hero", async () => {
+        items.shogun = { ...show(2), extras: [featurette, trailerFile], videos: [onlineTrailer] };
+        openPage('/media/shogun');
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Play trailer' }));
+
+        await waitFor(() => expect(api.startExtraSession).toHaveBeenCalledWith('trailer-file'));
+        await waitFor(() => expect(playMedia).toHaveBeenCalledWith(expect.objectContaining({ id: 'trailer-file', isExtra: true, streamUrl: '/play-extra' })));
+        expect(backdrop.last?.extraId).toBe('trailer-file');
+        expect(document.querySelector('iframe')).toBeNull();
+    });
+
+    it("plays the show's online trailer when it has no trailer file", async () => {
+        items.shogun = { ...show(2), extras: [featurette], videos: [onlineTrailer] };
+        openPage('/media/shogun');
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Play trailer' }));
+
+        expect(document.querySelector('iframe')?.getAttribute('src')).toContain('youtube.com/embed/yt-key');
+        expect(api.startExtraSession).not.toHaveBeenCalled();
+        expect(backdrop.last?.extraId).toBeUndefined();
+    });
+
+    it('lists its extras and online videos in an Extras row', async () => {
+        items.shogun = { ...show(2), extras: [trailerFile, featurette], videos: [onlineTrailer] };
+        openPage('/media/shogun');
+
+        expect(await screen.findByText('Extras')).toBeInTheDocument();
+        expect(screen.getByText('Official Trailer')).toBeInTheDocument();
+        expect(screen.getByText('Making Shōgun')).toBeInTheDocument();
+        expect(screen.getByText('Teaser')).toBeInTheDocument();
+    });
+
+    it('has no trailer button, preview or Extras row when the show has none', async () => {
+        openPage('/media/shogun');
+
+        expect(await screen.findByRole('banner')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Play trailer' })).toBeNull();
+        expect(backdrop.last?.extraId).toBeUndefined();
+        expect(screen.queryByText('Extras')).toBeNull();
     });
 });
 

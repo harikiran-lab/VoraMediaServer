@@ -18,6 +18,7 @@ import TrailerOverlay, { type TrailerSource } from '../../../components/Client/P
 import { useBackdropTrailer } from '../../../components/Client/Primitives/BackdropTrailer';
 import { useIsPhone } from '../../../hooks/useIsPhone';
 import { useAutoPlayTrailers } from '../../../hooks/useAutoPlayTrailers';
+import { usePlayLocalExtra } from '../../../hooks/usePlayLocalExtra';
 import { PlayIcon, RestartIcon, FilmReelIcon, BookmarkIcon, CheckIcon, MoreIcon, StarIcon } from '../../../components/Client/Primitives/ActionIcons';
 import { watchlistService } from '../../../api/Watchlist/watchlistService';
 import MediaRow, { MediaRowItem } from '../../../components/Client/Primitives/MediaRow';
@@ -144,6 +145,7 @@ export default function MediaDetailsPage() {
     const isPhone = useIsPhone();
     const trailersAutoPlay = useAutoPlayTrailers(serverId);
     const [playStarting, setPlayStarting] = useState(false);
+    const playLocalExtra = usePlayLocalExtra(serverId);
     const tracks = useTitleTrackChoices(qualityMedia, caps, serverId);
     const backdropTrailer = useBackdropTrailer({
         extraId: isPhone || !trailersAutoPlay ? undefined : media?.extras?.find(extra => extra.extraType === 'Trailer')?.id,
@@ -486,6 +488,7 @@ export default function MediaDetailsPage() {
     const trailer: TrailerSource | null = trailerVideo
         ? { name: trailerVideo.name ?? 'Trailer', videoKey: trailerVideo.videoKey, site: trailerVideo.site }
         : null;
+    const localTrailerFile = media.extras?.find(extra => extra.extraType === 'Trailer');
 
     const heroFacts = heroFactsLine({ year: yearOf(described.releaseDate ?? media.releaseDate), runtime: playRuntime, genres: described.genres ?? media.genres });
     const contentRating = described.contentRating ?? media.contentRating;
@@ -572,8 +575,8 @@ export default function MediaDetailsPage() {
                 <StarIcon filled={described.myRating != null} />
             </HeroIconButton>
 
-            {trailer && (
-                <HeroIconButton label="Play trailer" onClick={() => setPlayingTrailer(trailer)}>
+            {(localTrailerFile || trailer) && (
+                <HeroIconButton label="Play trailer" onClick={() => { if (localTrailerFile) void playLocalExtra(localTrailerFile); else if (trailer) setPlayingTrailer(trailer); }}>
                     <FilmReelIcon />
                 </HeroIconButton>
             )}
