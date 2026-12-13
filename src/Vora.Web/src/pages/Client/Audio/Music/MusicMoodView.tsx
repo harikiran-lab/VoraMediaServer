@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { musicService, type ArtistTrackVM, type MoodTracksVM, type MusicSource } from '../../../../api/Music/musicService';
 import { ShuffleIcon } from '../../../../components/Client/Primitives/ActionIcons';
 import BrowseTile from './BrowseTile';
@@ -6,9 +6,11 @@ import MusicTrackRow from './MusicTrackRow';
 import ListPlayButton from '../../../../components/Music/ListPlayButton';
 import type { MusicResumePoint } from '../../../../hooks/useMusicResumePoint';
 import { useNowPlaying, useScrollToPlaying } from '../../../../hooks/useNowPlaying';
+import { useLoadMoreOnScroll } from '../../../../hooks/useLoadMoreOnScroll';
 
 const MOOD_PAGE_SIZE = 100;
 const MOOD_SHUFFLE_SIZE = 100;
+const MOOD_FIND_PLAYING_LIMIT = 1000;
 
 interface MusicMoodViewProps {
     mood: string;
@@ -68,7 +70,11 @@ export default function MusicMoodView({
         return () => { cancelled = true; };
     }, [mood, serverId, refreshKey, onMissing]);
 
-    const loadMore = async () => {
+    const loading = useRef(false);
+    const hasMore = page !== null && tracks.length < page.totalCount;
+    const loadMore = useCallback(async () => {
+        if (loading.current) return;
+        loading.current = true;
         setIsLoadingMore(true);
         try {
             const next = await musicService.getMoodTracks(mood, tracks.length, MOOD_PAGE_SIZE, serverId);
@@ -76,9 +82,17 @@ export default function MusicMoodView({
         } catch {
             setError('Could not load more songs. Try again in a moment.');
         } finally {
+            loading.current = false;
             setIsLoadingMore(false);
         }
-    };
+    }, [mood, serverId, tracks.length]);
+    const loadMoreOnScroll = useLoadMoreOnScroll(hasMore && !error, () => { void loadMore(); });
+
+    const playingIsListed = nowPlaying.trackId !== null && tracks.some(t => t.id === nowPlaying.trackId);
+    const findPlaying = nowPlaying.fromSource && !playingIsListed && hasMore && tracks.length < MOOD_FIND_PLAYING_LIMIT && !error && !isLoadingMore;
+    useEffect(() => {
+        if (findPlaying) void loadMore();
+    }, [findPlaying, loadMore]);
 
     const shuffle = async () => {
         try {
@@ -152,8 +166,8 @@ export default function MusicMoodView({
                 </div>
             )}
 
-            {tracks.length < page.totalCount && (
-                <div className="mt-6 flex justify-center">
+            {hasMore && (
+                <div ref={loadMoreOnScroll} className="mt-6 flex justify-center">
                     <button
                         type="button"
                         onClick={loadMore}

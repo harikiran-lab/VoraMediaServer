@@ -1,4 +1,4 @@
-import { apiClient, getResponseStatus } from '../client';
+import { apiClient, getResponseStatus, sendWhileLeaving } from '../client';
 import { serverVault, type VoraServer } from '../../utils/serverVault';
 import { serverTimeMs } from '../../utils/serverTime';
 
@@ -90,6 +90,7 @@ export interface PodcastFeedEpisodeVM {
     seasonNumber?: number;
     positionSeconds: number;
     isPlayed: boolean;
+    lastListenedAt?: string | null;
 }
 
 export interface PodcastSubscriptionCopy {
@@ -179,6 +180,17 @@ export const podcastService = {
 
     saveEpisodeState: async (episodeId: string, positionSeconds: number, isPlayed?: boolean, serverId?: string): Promise<void> => {
         await apiClient.post(`/podcasts/episodes/${episodeId}/state`, { positionSeconds, isPlayed }, { serverId });
+    },
+
+    // The place as the page reloads or closes, which an ordinary request would
+    // not survive.
+    saveEpisodeStateWhileLeaving: (episodeId: string, positionSeconds: number, serverId?: string): void => {
+        sendWhileLeaving('POST', `/podcasts/episodes/${episodeId}/state`, { positionSeconds }, serverId);
+    },
+
+    // Takes an unfinished episode off Continue Listening until it is played again.
+    hideFromContinueListening: async (episodeId: string, serverId?: string): Promise<void> => {
+        await apiClient.post(`/podcasts/episodes/${episodeId}/hide-from-continue-listening`, {}, { serverId });
     },
 
     // Where the episode's tracking redirects end: the podcast host's own address

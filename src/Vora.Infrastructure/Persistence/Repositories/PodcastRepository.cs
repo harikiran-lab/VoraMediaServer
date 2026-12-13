@@ -6,6 +6,7 @@ namespace Vora.Infrastructure.Persistence.Repositories;
 
 public class PodcastRepository : IPodcastRepository
 {
+    private const double MovedSeconds = 1;
     private readonly VoraDbContext _context;
 
     public PodcastRepository(VoraDbContext context)
@@ -165,6 +166,7 @@ public class PodcastRepository : IPodcastRepository
         }
         else
         {
+            if (Math.Abs(existing.PositionSeconds - positionSeconds) >= MovedSeconds) existing.HiddenFromContinueListening = false;
             existing.PositionSeconds = positionSeconds;
             existing.IsPlayed = isPlayed;
             existing.LastListenedAt = DateTime.UtcNow;
@@ -223,6 +225,28 @@ public class PodcastRepository : IPodcastRepository
             .ToListAsync();
 
         return states.ToDictionary(s => s.PodcastEpisodeId);
+    }
+
+    public Task<List<PodcastEpisodeProfileState>> GetUnfinishedStatesAsync(Guid profileId, double minimumSeconds, int limit) =>
+        _context.PodcastEpisodeProfileStates
+            .AsNoTracking()
+            .Include(s => s.Episode)
+            .ThenInclude(e => e.Show)
+            .Where(s => s.ProfileId == profileId
+                && !s.IsPlayed
+                && !s.HiddenFromContinueListening
+                && s.PositionSeconds >= minimumSeconds
+                && _context.PodcastSubscriptions.Any(sub => sub.ProfileId == profileId && sub.PodcastShowId == s.Episode.PodcastShowId))
+            .OrderByDescending(s => s.LastListenedAt)
+            .Take(limit)
+            .ToListAsync();
+
+    public async Task<bool> HideFromContinueListeningAsync(Guid profileId, Guid episodeId)
+    {
+        var hidden = await _context.PodcastEpisodeProfileStates
+            .Where(s => s.ProfileId == profileId && s.PodcastEpisodeId == episodeId)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.HiddenFromContinueListening, true));
+        return hidden > 0;
     }
 
     public Task<List<PodcastShow>> GetCatalogShowsAsync() =>

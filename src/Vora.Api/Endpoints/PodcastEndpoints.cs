@@ -42,6 +42,10 @@ public static class PodcastEndpoints
             .Produces<IEnumerable<PodcastEpisodeVM>>(StatusCodes.Status200OK);
         group.MapPost("/episodes/{episodeId:guid}/state", SaveEpisodeStateAsync)
             .WithName("SavePodcastEpisodeState");
+        group.MapPost("/episodes/{episodeId:guid}/hide-from-continue-listening", HideFromContinueListeningAsync)
+            .WithName("HidePodcastEpisodeFromContinueListening")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound);
         group.MapGet("/episodes/{episodeId:guid}/audio", ResolveEpisodeAudioAsync)
             .WithName("ResolvePodcastEpisodeAudio")
             .Produces<PodcastEpisodeAudioVM>(StatusCodes.Status200OK)
@@ -218,6 +222,13 @@ public static class PodcastEndpoints
         {
             return Results.NotFound();
         }
+    }
+
+    private static async Task<IResult> HideFromContinueListeningAsync(Guid episodeId, ClaimsPrincipal user, IPodcastManager manager)
+    {
+        var profileId = user.GetProfileId();
+        if (profileId == null) return Results.Unauthorized();
+        return await manager.HideFromContinueListeningAsync(profileId.Value, episodeId) ? Results.NoContent() : Results.NotFound();
     }
 
     private static async Task<IResult> SaveEpisodeStateAsync(Guid episodeId, [FromBody] SaveEpisodeStateDto request, ClaimsPrincipal user, IPodcastManager manager)

@@ -314,14 +314,22 @@ export default function LiveRadioPlayer() {
             saveAndBroadcast(video.duration || video.currentTime, true, true);
         };
 
+        const saveWhileLeaving = () => {
+            const video = videoRef.current;
+            if (!video || video.currentTime < 1) return;
+            podcastService.saveEpisodeStateWhileLeaving(episodeId, video.currentTime, episodeServerId);
+        };
+
         const video = videoRef.current;
         video?.addEventListener('pause', flushOnPause);
         video?.addEventListener('ended', flushOnEnded);
+        window.addEventListener('pagehide', saveWhileLeaving);
 
         return () => {
             clearInterval(intervalId);
             video?.removeEventListener('pause', flushOnPause);
             video?.removeEventListener('ended', flushOnEnded);
+            window.removeEventListener('pagehide', saveWhileLeaving);
             const pos = video?.currentTime ?? 0;
             if (pos >= 1 && video) {
                 saveAndBroadcast(pos, computeIsPlayed(video));

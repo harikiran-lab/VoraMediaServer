@@ -5,6 +5,7 @@ using Vora.Domain.Entities.Discovery;
 using Vora.Domain.Entities.Iptv;
 using Vora.Domain.Entities.Library;
 using Vora.Domain.Entities.Media;
+using Vora.Domain.Entities.Podcasts;
 using Vora.Domain.Entities.Settings;
 using Vora.Domain.Entities.SmartLists;
 using Vora.Domain.Entities.Streaming;
@@ -2209,5 +2210,48 @@ public class PostgresMigrationHistoryTests(PostgresDatabase database) : IClassFi
         kept.TrackIds.Should().Equal(songs);
         kept.PositionSeconds.Should().Be(42);
         kept.SourceName.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_database_on_the_source_names_migration_keeps_its_episode_places_and_shows_them_in_continue_listening()
+    {
+        Assert.SkipUnless(PostgresDatabase.IsConfigured, PostgresDatabase.SkipReason);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var legacy = new LegacyDatabase();
+        var episodeId = Guid.Empty;
+        await legacy.BuildSourceNamesStateAsync(async db =>
+        {
+            var account = new User { Email = "andy@example.com", DisplayName = "Andy" };
+            var profile = new UserProfile { Name = "Andy", UserId = account.Id };
+            var show = new PodcastShow { FeedUrl = "https://feeds.example/hardfork", Title = "Hard Fork" };
+            var episode = new PodcastEpisode { PodcastShowId = show.Id, ExternalGuid = "ep-1", Title = "Episode 1", AudioUrl = "https://cdn/1.mp3" };
+            episodeId = episode.Id;
+            db.AddRange(account, profile, show, episode, new PodcastEpisodeProfileState { ProfileId = profile.Id, PodcastEpisodeId = episode.Id, PositionSeconds = 640 });
+            await db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
+
+        await using (var before = legacy.NewContext())
+        {
+            (await before.Database.GetPendingMigrationsAsync(cancellationToken)).Should().Equal(MigrationHistoryTests.ChangesSinceInitial);
+            (await ColumnsAsync(before, "PodcastEpisodeProfileStates", cancellationToken)).Should().NotContain("HiddenFromContinueListening").And.Contain("PositionSeconds");
+        }
+
+        await legacy.MigrateAsync(cancellationToken);
+
+        await using (var after = legacy.NewContext())
+        {
+            (await after.Database.GetPendingMigrationsAsync(cancellationToken)).Should().BeEmpty();
+            var state = await after.PodcastEpisodeProfileStates.AsNoTracking().SingleAsync(cancellationToken);
+            state.PodcastEpisodeId.Should().Be(episodeId);
+            state.PositionSeconds.Should().Be(640);
+            state.HiddenFromContinueListening.Should().BeFalse();
+            await after.Database.ExecuteSqlRawAsync("UPDATE \"PodcastEpisodeProfileStates\" SET \"HiddenFromContinueListening\" = TRUE", cancellationToken);
+            await after.Database.ExecuteSqlAsync($"DELETE FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" = {MigrationHistoryTests.ChangesSinceInitial}", cancellationToken);
+        }
+
+        await legacy.MigrateAsync(cancellationToken);
+
+        await using var again = legacy.NewContext();
+        (await again.PodcastEpisodeProfileStates.AsNoTracking().SingleAsync(cancellationToken)).HiddenFromContinueListening.Should().BeTrue();
     }
 }

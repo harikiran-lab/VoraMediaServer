@@ -13,7 +13,7 @@ import { resumeListNav } from '../../pages/Client/Audio/Music/musicNavState';
 import { albumCaption } from '../../pages/Client/Audio/Music/musicCaptions';
 import { albumCover } from '../../utils/albumCover';
 import { formatAiredAt } from '../../utils/dvrDisplay';
-import { resumeListOf, type ResumeList } from '../../utils/musicResume';
+import { resumeListOf, resumeTileArt, type ResumeList } from '../../utils/musicResume';
 import { channelPlayable, podcastPlayable, recordingPlayable, trackPlayable } from '../../utils/playables';
 import MediaCard from '../Client/Primitives/MediaCard';
 import MediaRow, { MediaRowItem } from '../Client/Primitives/MediaRow';
@@ -178,11 +178,14 @@ export default function SmartListRow({ list, serverId, excludeLibraryIds }: Smar
         if (entry.kind === 'MusicResume' && entry.musicResume) {
             const item = entry.musicResume;
             const list = resumeListOf(item);
+            const art = item.podcastEpisode ? resumeTileArt(item) : { imageUrl: entry.imageUrl ?? undefined, uncachedImage: false, progressPercent: undefined };
             return (
                 <MediaCard
                     title={entry.title}
                     captionLines={caption}
-                    imageUrl={entry.imageUrl ?? undefined}
+                    imageUrl={art.imageUrl}
+                    uncachedImage={art.uncachedImage}
+                    progressPercent={art.progressPercent}
                     mosaicUrls={item.artworkUrls}
                     shape="square"
                     size="xs"

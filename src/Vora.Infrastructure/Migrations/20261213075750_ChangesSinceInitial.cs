@@ -654,11 +654,17 @@ ALTER TABLE ""MusicResumePoints"" ADD COLUMN IF NOT EXISTS ""PositionSeconds"" d
 
             migrationBuilder.Sql(@"
 ALTER TABLE ""MusicResumePoints"" ADD COLUMN IF NOT EXISTS ""SourceName"" character varying(128);");
+
+            migrationBuilder.Sql(@"
+ALTER TABLE ""PodcastEpisodeProfileStates"" ADD COLUMN IF NOT EXISTS ""HiddenFromContinueListening"" boolean NOT NULL DEFAULT FALSE;");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql(@"
+ALTER TABLE ""PodcastEpisodeProfileStates"" DROP COLUMN IF EXISTS ""HiddenFromContinueListening"";");
+
             migrationBuilder.Sql(@"
 ALTER TABLE ""MusicResumePoints"" DROP COLUMN IF EXISTS ""SourceName"";");
 

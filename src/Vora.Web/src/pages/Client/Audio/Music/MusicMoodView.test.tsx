@@ -132,6 +132,47 @@ describe('MusicMoodView', () => {
         expect(screen.queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument();
     });
 
+    it('loads further pages until the song playing from this mood is listed, then scrolls to it', async () => {
+        const scrollIntoView = vi.fn();
+        Element.prototype.scrollIntoView = scrollIntoView;
+        const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 5000, 100, 40));
+        mocks.getMoodTracks
+            .mockResolvedValueOnce(page([song('t1', 'Teardrop')], 3))
+            .mockResolvedValueOnce(page([song('t2', 'Roads')], 3))
+            .mockResolvedValueOnce(page([song('t3', 'Glory Box')], 3));
+        player.currentMedia = { id: 't3', playbackContextType: 'Music', musicSource: { type: 'Mood', id: 'chill' } };
+        player.isPlaying = true;
+        renderMood();
+
+        const playing = await screen.findByText('Glory Box');
+        expect(mocks.getMoodTracks).toHaveBeenCalledTimes(3);
+        expect(mocks.getMoodTracks).toHaveBeenLastCalledWith('chill', 2, 100, undefined);
+        expect(playing.closest('[aria-current]')).not.toBeNull();
+        expect(scrollIntoView.mock.contexts.at(-1)).toBe(playing.closest('[aria-current]'));
+        rect.mockRestore();
+    });
+
+    it('loads the next page when the end of the list comes into view', async () => {
+        let seen: (entries: { isIntersecting: boolean }[]) => void = () => {};
+        class FakeObserver {
+            constructor(callback: (entries: { isIntersecting: boolean }[]) => void) { seen = callback; }
+            observe() {}
+            disconnect() {}
+        }
+        vi.stubGlobal('IntersectionObserver', FakeObserver);
+        mocks.getMoodTracks
+            .mockResolvedValueOnce(page([song('t1', 'Teardrop')], 2))
+            .mockResolvedValueOnce(page([song('t2', 'Roads')], 2));
+        renderMood();
+        await screen.findByText('Teardrop');
+
+        seen([{ isIntersecting: true }]);
+
+        expect(await screen.findByText('Roads')).toBeInTheDocument();
+        expect(mocks.getMoodTracks).toHaveBeenLastCalledWith('chill', 1, 100, undefined);
+        vi.unstubAllGlobals();
+    });
+
     it('goes back when the server does not know the mood', async () => {
         mocks.getMoodTracks.mockResolvedValue(null);
         const { onMissing } = renderMood();

@@ -4,6 +4,9 @@ using Microsoft.Extensions.Logging;
 using Vora.Application.Analysis;
 using Vora.Application.Media.SmartPlaylists;
 using Vora.Application.Media.ViewModels;
+using Vora.Application.Podcasts;
+using Vora.Application.Podcasts.ViewModels;
+using Vora.Application.Settings;
 using Vora.Domain.Entities.Media;
 using Vora.Domain.Enums;
 
@@ -28,6 +31,8 @@ public class MusicResumeManager(
     IMusicRepository music,
     IRecentlyPlayedManager tiles,
     IClientNotifier notifier,
+    IPodcastManager podcasts,
+    ISystemSettingsRepository settings,
     ILogger<MusicResumeManager> logger) : IMusicResumeManager
 {
     public const int DefaultLimit = 10;
@@ -63,6 +68,38 @@ public class MusicResumeManager(
     public async Task<List<MusicResumeItemVM>> GetItemsAsync(Guid profileId, PlaylistAccessFilter access, int limit)
     {
         var take = Math.Clamp(limit, 1, MaxLimit);
+        var music = await MusicItemsAsync(profileId, access, take);
+        var episodes = await PodcastItemsAsync(profileId, take);
+        if (episodes.Count == 0) return music;
+        return music.Concat(episodes)
+            .OrderByDescending(i => i.PlayedAt)
+            .Take(take)
+            .ToList();
+    }
+
+    private async Task<List<MusicResumeItemVM>> PodcastItemsAsync(Guid profileId, int take)
+    {
+        if (!(await settings.GetSettingsAsync()).EnablePodcasts) return new List<MusicResumeItemVM>();
+        var episodes = await podcasts.GetUnfinishedEpisodesAsync(profileId, take);
+        return episodes.Select(EpisodeItem).ToList();
+    }
+
+    private static MusicResumeItemVM EpisodeItem(PodcastFeedEpisodeVM episode) => new()
+    {
+        Kind = RecentlyPlayedKind.PodcastEpisode,
+        Id = episode.Id,
+        Title = episode.Title,
+        Subtitle = episode.ShowTitle,
+        ArtworkUrl = episode.ArtworkUrl ?? episode.ShowArtworkUrl,
+        PlayedAt = episode.LastListenedAt ?? DateTime.MinValue,
+        Source = MusicPlaySource.None,
+        TrackId = episode.Id,
+        PositionSeconds = episode.PositionSeconds,
+        PodcastEpisode = episode
+    };
+
+    private async Task<List<MusicResumeItemVM>> MusicItemsAsync(Guid profileId, PlaylistAccessFilter access, int take)
+    {
         var stored = (await points.GetAsync(profileId, MusicResumeLimits.MaxPoints))
             .Where(p => p.TrackIndex >= 0 && p.TrackIndex < p.TrackIds.Count)
             .ToList();

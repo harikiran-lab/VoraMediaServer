@@ -14,5 +14,6 @@ public class PodcastEpisodeProfileState
 
     public double PositionSeconds { get; set; }
     public bool IsPlayed { get; set; }
+    public bool HiddenFromContinueListening { get; set; }
     public DateTime LastListenedAt { get; set; } = DateTime.UtcNow;
 }
