@@ -63,11 +63,12 @@ vi.mock('../../../components/Media/ItemMenu/useMediaItemActions', () => ({
         dialogs: null,
     }),
 }));
-const backdrop = vi.hoisted(() => ({ autoPlay: true, last: null as { extraId?: string; active: boolean } | null }));
+const backdrop = vi.hoisted(() => ({ autoPlay: true, last: null as { extraId?: string; active: boolean } | null, seen: [] as (string | undefined)[] }));
 vi.mock('../../../hooks/useAutoPlayTrailers', () => ({ useAutoPlayTrailers: () => backdrop.autoPlay }));
 vi.mock('../../../components/Client/Primitives/BackdropTrailer', () => ({
     useBackdropTrailer: (options: { extraId?: string; active: boolean }) => {
         backdrop.last = options;
+        backdrop.seen.push(options.extraId);
         return { video: null, controls: null };
     },
 }));
@@ -165,6 +166,7 @@ beforeEach(() => {
     prefs.episodeLayout = 'Row';
     backdrop.autoPlay = true;
     backdrop.last = null;
+    backdrop.seen = [];
     playMedia.mockReset();
     items = { 'season-1': season(1), 'season-2': season(2, { episodes: [episode(1)] }), 'ep-2': servantsOfTwoMasters, 'ep-3': tomorrowIsTomorrow, shogun: show(2) };
     api.alert.mockReset().mockResolvedValue(undefined);
@@ -555,6 +557,70 @@ describe("a show's trailer and extras", () => {
         expect(screen.queryByRole('button', { name: 'Play trailer' })).toBeNull();
         expect(backdrop.last?.extraId).toBeUndefined();
         expect(screen.queryByText('Extras')).toBeNull();
+    });
+});
+
+describe("a season page's trailer and extras", () => {
+    const trailerFile = { id: 'trailer-file', title: 'Official Trailer', extraType: 'Trailer' };
+    const featurette = { id: 'featurette-file', title: 'Making Shōgun', extraType: 'Featurette' };
+    const showTeaser = { videoKey: 'show-teaser', name: 'Show Teaser', site: 'YouTube', type: 'Trailer' };
+    const seasonTeaser = { videoKey: 'season-teaser', name: 'Season Teaser', site: 'YouTube', type: 'Trailer' };
+
+    it("offers the show's trailer file and extras on a one-season show's season page", async () => {
+        items.shogun = { ...show(1), extras: [featurette, trailerFile], videos: [showTeaser] };
+        openPage('/media/shogun');
+
+        await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('/media/season-1'));
+        expect(await screen.findByText('Extras')).toBeInTheDocument();
+        expect(screen.getByText('Making Shōgun')).toBeInTheDocument();
+        expect(screen.getByText('Show Teaser')).toBeInTheDocument();
+        expect(backdrop.last?.extraId).toBe('trailer-file');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Play trailer' }));
+
+        await waitFor(() => expect(api.startExtraSession).toHaveBeenCalledWith('trailer-file'));
+    });
+
+    it("lists the season's own online videos before the show's, and plays the season's trailer when there is no file", async () => {
+        items.shogun = { ...show(2), videos: [showTeaser] };
+        items['season-1'] = season(1, { videos: [seasonTeaser, showTeaser] });
+        openPage('/media/season-1');
+
+        expect(await screen.findByText('Extras')).toBeInTheDocument();
+        expect(screen.getAllByText(/Teaser$/).map(title => title.textContent)).toEqual(['Season Teaser', 'Show Teaser']);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Play trailer' }));
+
+        expect(document.querySelector('iframe')?.getAttribute('src')).toContain('youtube.com/embed/season-teaser');
+    });
+
+    it("keeps the same trailer going from the show page to its seasons and back", async () => {
+        items.shogun = { ...show(2), extras: [trailerFile] };
+        openPage('/media/shogun');
+
+        expect(await screen.findByText('Seasons')).toBeInTheDocument();
+        await waitFor(() => expect(backdrop.last?.extraId).toBe('trailer-file'));
+        const firstShown = backdrop.seen.indexOf('trailer-file');
+
+        fireEvent.click(screen.getByText('Season 2'));
+        await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('/media/season-2'));
+        const pills = await screen.findByRole('navigation', { name: 'Seasons' });
+        fireEvent.click(within(pills).getByRole('button', { name: 'Season 1' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Resume S1 E2 20:50' })).toBeInTheDocument());
+        fireEvent.click(within(screen.getByRole('navigation', { name: 'Seasons' })).getByRole('button', { name: 'Show: Shōgun' }));
+        await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('/media/shogun'));
+        expect(await screen.findByText('Seasons')).toBeInTheDocument();
+
+        expect(backdrop.seen.slice(firstShown).every(extraId => extraId === 'trailer-file')).toBe(true);
+    });
+
+    it('has no trailer on a season page when neither the season nor its show has one', async () => {
+        openPage('/media/season-1');
+
+        expect(await screen.findByRole('button', { name: 'Resume S1 E2 20:50' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Play trailer' })).toBeNull();
+        expect(screen.queryByText('Extras')).toBeNull();
+        expect(backdrop.seen.every(extraId => extraId === undefined)).toBe(true);
     });
 });
 
