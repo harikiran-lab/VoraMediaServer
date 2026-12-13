@@ -6,6 +6,9 @@ import ContentRatingBadge from '../../../components/Media/ContentRatingBadge';
 import TrackListeners from '../../../components/Media/TrackListeners';
 import { useState } from 'react';
 import { reorderListProps, reorderRowProps, type TouchReorder } from '../../../hooks/useTouchReorder';
+import { useScrollIntoViewOnce } from '../../../hooks/useScrollIntoViewOnce';
+import type { MusicResumePoint } from '../../../hooks/useMusicResumePoint';
+import ResumeHereLabel from '../../../components/Music/ResumeHereLabel';
 
 // A music playlist laid out like an album: its own cover, name and length at
 // the top, and a numbered list where clicking a song plays from there.
@@ -28,6 +31,12 @@ interface MusicPlaylistViewProps {
     onDragOver: (e: React.DragEvent) => void;
     onDrop: (e: React.DragEvent, index: number) => void;
     touchReorder: TouchReorder;
+    // The song this playlist was last left on: marked, scrolled to when the
+    // page was opened from Continue Listening, and continued from its place
+    // when picked.
+    resume?: MusicResumePoint | null;
+    focusResume?: boolean;
+    onResume?: (index: number) => void;
 }
 
 const formatDuration = (s?: number): string => {
@@ -43,9 +52,12 @@ const formatTotal = (seconds: number): string => {
 
 export default function MusicPlaylistView({
     playlist, canEdit, headerActions, onPlay, onQueue, onRemove, draggedIndex, onDragStart, onDragOver, onDrop, touchReorder,
+    resume, focusResume = false, onResume,
 }: MusicPlaylistViewProps) {
     const [menuFor, setMenuFor] = useState<number | null>(null);
     const tracks = playlist.items;
+    const resumeIndex = resume ? tracks.findIndex(t => t.mediaItemId === resume.trackId) : -1;
+    const scrollToResume = useScrollIntoViewOnce(focusResume);
     const totalSeconds = tracks.reduce((sum, t) => sum + (t.durationSeconds ?? 0), 0);
     const summary = [
         `${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}`,
@@ -114,8 +126,10 @@ export default function MusicPlaylistView({
                             onDragStart={canEdit ? e => onDragStart(e, index) : undefined}
                             onDragOver={canEdit ? onDragOver : undefined}
                             onDrop={canEdit ? e => onDrop(e, index) : undefined}
-                            onClick={() => onPlay(index, false)}
-                            className={`vora-row-interactive group flex cursor-pointer items-center gap-3 rounded border border-transparent p-2 transition-all max-md:gap-2 max-md:px-1 ${draggedIndex === index ? 'opacity-50' : ''}`}
+                            ref={index === resumeIndex ? scrollToResume : undefined}
+                            onClick={() => { if (index === resumeIndex && onResume) onResume(index); else onPlay(index, false); }}
+                            aria-current={index === resumeIndex ? 'true' : undefined}
+                            className={`vora-row-interactive group flex cursor-pointer items-center gap-3 rounded border p-2 transition-all max-md:gap-2 max-md:px-1 ${index === resumeIndex ? 'border-[var(--vora-accent-500)]' : 'border-transparent'} ${draggedIndex === index ? 'opacity-50' : ''}`}
                         >
                             {canEdit && (
                                 <span
@@ -141,6 +155,7 @@ export default function MusicPlaylistView({
                                 <div className="truncate text-xs text-[var(--vora-text-muted)]">
                                     {[track.artistName, track.albumTitle].filter(Boolean).join(' — ')}
                                 </div>
+                                {index === resumeIndex && resume && <ResumeHereLabel positionSeconds={resume.positionSeconds} />}
                             </div>
                             <TrackListeners listeners={track.globalListeners} source={track.popularitySource} />
                             <AddToPlaylistButton mediaId={track.mediaItemId} title={track.title} />

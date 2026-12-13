@@ -48,6 +48,7 @@ interface MusicForYouViewProps {
     // A playlist or smart playlist from Recently Played; mixes open in place.
     openPlaylist: (kind: 'Playlist' | 'SmartPlaylist', id: string) => void;
     resumeListening: (item: MusicResumeItemVM) => void;
+    hideListening: (item: MusicResumeItemVM) => void;
     playArtistTrackList: (tracks: ArtistTrackVM[], startIndex: number) => void;
     startStationRadio: (station: StationVM) => Promise<void>;
     deleteStation: (stationId: string) => Promise<void>;
@@ -98,6 +99,7 @@ export default function MusicForYouView({
     updateNav,
     openPlaylist,
     resumeListening,
+    hideListening,
     playArtistTrackList,
     startStationRadio,
     deleteStation,
@@ -190,7 +192,12 @@ export default function MusicForYouView({
                 </div>
             </section>
 
-            <ContinueListeningRow items={continueListening} onResume={resumeListening} />
+            <ContinueListeningRow
+                items={continueListening}
+                onResume={resumeListening}
+                onOpenList={(kind, id) => updateNav({ view: kind === 'Playlist' ? 'playlist' : 'smartPlaylist', playlistId: id, focusResume: true })}
+                onHide={hideListening}
+            />
 
             <RecentlyPlayedRow items={recentlyPlayed} onOpen={openRecent} onPlaySongs={playArtistTrackList} />
 

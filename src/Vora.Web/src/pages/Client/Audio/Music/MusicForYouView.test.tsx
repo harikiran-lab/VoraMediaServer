@@ -61,6 +61,7 @@ const renderForYou = (overrides: Partial<Parameters<typeof MusicForYouView>[0]> 
         updateNav={vi.fn()}
         openPlaylist={vi.fn()}
         resumeListening={vi.fn()}
+        hideListening={vi.fn()}
         playArtistTrackList={vi.fn()}
         startStationRadio={vi.fn()}
         deleteStation={vi.fn()}
@@ -114,9 +115,18 @@ describe('MusicForYouView Continue Listening', () => {
         const road = resumable();
         renderForYou({ continueListening: [road], resumeListening });
 
-        fireEvent.click(screen.getByRole('button', { name: /Road trip/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Continue Road trip' }));
 
         expect(resumeListening).toHaveBeenCalledWith(road);
+    });
+
+    it('opens a playlist that is picked on the song it stopped on', () => {
+        const updateNav = vi.fn();
+        renderForYou({ continueListening: [resumable()], updateNav });
+
+        fireEvent.click(screen.getByRole('button', { name: /^Road trip/ }));
+
+        expect(updateNav).toHaveBeenCalledWith({ view: 'playlist', playlistId: 'p1', focusResume: true });
     });
 });
 

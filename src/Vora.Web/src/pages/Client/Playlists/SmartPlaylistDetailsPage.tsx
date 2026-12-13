@@ -15,12 +15,17 @@ import SmartPlaylistEditorModal from './SmartPlaylistEditorModal';
 import { PlaylistSharingControls, PlaylistUnavailable, SavedCopyBanner, type SavedCopyState } from './PlaylistSharing';
 import MediaGrid from '../../../components/Client/Primitives/MediaGrid';
 import MediaCard from '../../../components/Client/Primitives/MediaCard';
+import ResumeHereLabel from '../../../components/Music/ResumeHereLabel';
+import { useMusicResumePoint, type MusicResumePoint } from '../../../hooks/useMusicResumePoint';
+import { useScrollIntoViewOnce } from '../../../hooks/useScrollIntoViewOnce';
+import { resumeStart } from '../../../utils/musicResume';
 
 // Hosted inside the Music tab, a smart playlist opens like a mix does: the tab
 // supplies the id and the way back and keeps the breadcrumb.
 export interface EmbeddedSmartPlaylistHost {
     playlistId: string;
     savedCopy: boolean;
+    focusResume?: boolean;
     onLoaded: (name: string) => void;
     onDeleted: () => void;
     onOpenCopy: (copyId: string) => void;
@@ -38,6 +43,7 @@ export default function SmartPlaylistDetailsPage({ host }: { host?: EmbeddedSmar
     const [items, setItems] = useState<SmartPlaylistItemsVM | null>(null);
     const [loading, setLoading] = useState(true);
     const [editing, setEditing] = useState(false);
+    const resumePoint = useMusicResumePoint('SmartPlaylist', items?.mediaType === 'Music' ? id : undefined, serverId);
 
     const load = useCallback(async (quietly = false) => {
         if (!id) return;
@@ -107,10 +113,10 @@ export default function SmartPlaylistDetailsPage({ host }: { host?: EmbeddedSmar
         }));
     };
 
-    const handlePlay = (startIndex = 0) => {
+    const handlePlay = (startIndex = 0, startPosition?: number) => {
         if (!items) return;
         if (items.mediaType === 'Music' && items.tracks && items.tracks.length > 0) {
-            playQueue(buildMusicQueue(items.tracks), startIndex);
+            playQueue(buildMusicQueue(items.tracks), startIndex, startPosition);
         } else if (items.mediaType === 'Movies' && items.movies && items.movies.length > 0) {
             const movie = items.movies[startIndex];
             navigate(serverId ? `/server/${serverId}/media/${movie.id}` : `/media/${movie.id}`);
@@ -227,7 +233,14 @@ export default function SmartPlaylistDetailsPage({ host }: { host?: EmbeddedSmar
                             : <>Nothing in this playlist is available to you right now.</>}
                     </div>
                 ) : items.mediaType === 'Music' && items.tracks ? (
-                    <MusicTable tracks={items.tracks} onPlay={handlePlay} formatDuration={formatDuration} />
+                    <MusicTable
+                        tracks={items.tracks}
+                        onPlay={handlePlay}
+                        formatDuration={formatDuration}
+                        resume={resumePoint}
+                        focusResume={host?.focusResume ?? false}
+                        onResume={index => handlePlay(index, resumeStart(resumePoint?.positionSeconds))}
+                    />
                 ) : items.mediaType === 'Movies' && items.movies ? (
                     <MovieGrid movies={items.movies} serverId={serverId} onChanged={() => { void load(true); }} onSelect={(idx) => handlePlay(idx)} />
                 ) : items.mediaType === 'Shows' && items.episodes ? (
@@ -248,7 +261,18 @@ export default function SmartPlaylistDetailsPage({ host }: { host?: EmbeddedSmar
     );
 }
 
-function MusicTable({ tracks, onPlay, formatDuration }: { tracks: ArtistTrackVM[]; onPlay: (i: number) => void; formatDuration: (s?: number) => string }) {
+interface MusicTableProps {
+    tracks: ArtistTrackVM[];
+    onPlay: (i: number) => void;
+    formatDuration: (s?: number) => string;
+    resume: MusicResumePoint | null;
+    focusResume: boolean;
+    onResume: (i: number) => void;
+}
+
+function MusicTable({ tracks, onPlay, formatDuration, resume, focusResume, onResume }: MusicTableProps) {
+    const resumeIndex = resume ? tracks.findIndex(t => t.id === resume.trackId) : -1;
+    const scrollToResume = useScrollIntoViewOnce(focusResume);
     return (
         <div className="bg-[var(--vora-bg-canvas)]/40 border border-[var(--vora-border-subtle)] rounded overflow-hidden">
             <table className="w-full text-sm">
@@ -262,7 +286,13 @@ function MusicTable({ tracks, onPlay, formatDuration }: { tracks: ArtistTrackVM[
                 </thead>
                 <tbody>
                     {tracks.map((t, idx) => (
-                        <tr key={t.id} className="vora-row-interactive border-b border-[var(--vora-border-subtle)] cursor-pointer" onClick={() => onPlay(idx)}>
+                        <tr
+                            key={t.id}
+                            ref={idx === resumeIndex ? scrollToResume : undefined}
+                            aria-current={idx === resumeIndex ? 'true' : undefined}
+                            className={`vora-row-interactive border-b cursor-pointer ${idx === resumeIndex ? 'border-[var(--vora-accent-500)]' : 'border-[var(--vora-border-subtle)]'}`}
+                            onClick={() => { if (idx === resumeIndex) onResume(idx); else onPlay(idx); }}
+                        >
                             <td className="px-3 py-2 text-[var(--vora-text-muted)]">{idx + 1}</td>
                             <td className="px-3 py-2">
                                 <div className="flex items-center gap-3">
@@ -270,6 +300,7 @@ function MusicTable({ tracks, onPlay, formatDuration }: { tracks: ArtistTrackVM[
                                     <div className="min-w-0">
                                         <div className="text-[var(--vora-text-primary)] truncate">{t.title}</div>
                                         <div className="text-xs text-[var(--vora-text-muted)] truncate">{t.artist ?? ''}</div>
+                                        {idx === resumeIndex && resume && <ResumeHereLabel positionSeconds={resume.positionSeconds} />}
                                     </div>
                                 </div>
                             </td>

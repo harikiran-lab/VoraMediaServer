@@ -149,4 +149,59 @@ describe('playlist covers', () => {
         expect(screen.queryByText(/watched|played/i)).toBeNull();
         expect(screen.queryByRole('progressbar')).toBeNull();
     });
+
+    describe('the song it was left on', () => {
+        const renderWithResume = (onPlay: (i: number, s: boolean) => void, onResume: (i: number) => void, focusResume = false) => render(
+            <MemoryRouter>
+                <MusicPlaylistView
+                    playlist={playlist({ items: [song(1), song(2), song(3)] })}
+                    canEdit={false}
+                    headerActions={null}
+                    onPlay={onPlay}
+                    onQueue={vi.fn()}
+                    onRemove={vi.fn()}
+                    draggedIndex={null}
+                    onDragStart={vi.fn()}
+                    onDragOver={vi.fn()}
+                    onDrop={vi.fn()}
+                    touchReorder={noTouchReorder}
+                    resume={{ trackId: 't2', positionSeconds: 83 }}
+                    focusResume={focusResume}
+                    onResume={onResume}
+                />
+            </MemoryRouter>,
+        );
+
+        it('is marked with where it continues from', () => {
+            renderWithResume(vi.fn(), vi.fn());
+
+            const row = screen.getByText('Song 2').closest('li');
+            expect(row).toHaveAttribute('aria-current', 'true');
+            expect(row).toHaveTextContent('Resume from 1:23');
+            expect(screen.getAllByText(/Resume from/)).toHaveLength(1);
+        });
+
+        it('continues from its place when picked, while any other song plays from the top', () => {
+            const onPlay = vi.fn();
+            const onResume = vi.fn();
+            renderWithResume(onPlay, onResume);
+
+            fireEvent.click(screen.getByText('Song 2'));
+            fireEvent.click(screen.getByText('Song 3'));
+
+            expect(onResume).toHaveBeenCalledWith(1);
+            expect(onPlay).toHaveBeenCalledTimes(1);
+            expect(onPlay).toHaveBeenCalledWith(2, false);
+        });
+
+        it('is scrolled into view when the page was opened to continue it', () => {
+            const scrollIntoView = vi.fn();
+            Element.prototype.scrollIntoView = scrollIntoView;
+
+            renderWithResume(vi.fn(), vi.fn(), true);
+
+            expect(scrollIntoView).toHaveBeenCalledTimes(1);
+            expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByText('Song 2').closest('li'));
+        });
+    });
 });

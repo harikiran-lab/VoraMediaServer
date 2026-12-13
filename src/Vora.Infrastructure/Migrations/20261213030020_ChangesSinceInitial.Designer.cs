@@ -14,7 +14,7 @@ using Vora.Infrastructure.Persistence;
 namespace Vora.Infrastructure.Migrations
 {
     [DbContext(typeof(VoraDbContext))]
-    [Migration("20261212235137_ChangesSinceInitial")]
+    [Migration("20261213030020_ChangesSinceInitial")]
     partial class ChangesSinceInitial
     {
         /// <inheritdoc />
@@ -2338,6 +2338,9 @@ namespace Vora.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<double>("PositionSeconds")
+                        .HasColumnType("double precision");
 
                     b.Property<Guid>("ProfileId")
                         .HasColumnType("uuid");

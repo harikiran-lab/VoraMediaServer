@@ -65,7 +65,9 @@ export interface PlayerContextType {
     volume: number;
     sessionId: string | null;
     playMedia: (media: PlayableMedia) => void;
-    playQueue: (items: PlayableMedia[], startIndex?: number) => void;
+    // startPosition is where in the first song to start, for a resumed queue;
+    // the songs after it play from their beginning.
+    playQueue: (items: PlayableMedia[], startIndex?: number, startPosition?: number) => void;
     addToQueue: (items: PlayableMedia[]) => void;
     playNext: (items: PlayableMedia[]) => void;
     nextTrack: () => void;

@@ -18,7 +18,7 @@ describe('ContinueListeningRow', () => {
     it('draws nothing when there is nothing to continue', () => {
         vi.stubGlobal('ResizeObserver', NoopResizeObserver);
 
-        const { container } = render(<ContinueListeningRow items={[]} onResume={vi.fn()} />);
+        const { container } = render(<ContinueListeningRow items={[]} onResume={vi.fn()} onOpenList={vi.fn()} onHide={vi.fn()} />);
 
         expect(container).toBeEmptyDOMElement();
     });
@@ -29,12 +29,44 @@ describe('ContinueListeningRow', () => {
         const road = item({});
         const album = item({ kind: 'Track', id: 't9', title: 'Airbag', subtitle: 'OK Computer', source: 'Album', sourceId: 'al1' });
 
-        render(<ContinueListeningRow items={[road, album]} onResume={onResume} />);
+        render(<ContinueListeningRow items={[road, album]} onResume={onResume} onOpenList={vi.fn()} onHide={vi.fn()} />);
 
         expect(screen.getByText('Continue Listening')).toBeInTheDocument();
         expect(screen.getByText('Karma Police')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /Airbag/ }));
 
         expect(onResume).toHaveBeenCalledWith(album);
+    });
+
+    it('opens a playlist on the song it stopped on, and continues it from its play button', () => {
+        vi.stubGlobal('ResizeObserver', NoopResizeObserver);
+        const onResume = vi.fn();
+        const onOpenList = vi.fn();
+        const road = item({});
+        const smart = item({ kind: 'SmartPlaylist', id: 's1', title: 'Most played', source: 'SmartPlaylist', sourceId: 's1' });
+
+        render(<ContinueListeningRow items={[road, smart]} onResume={onResume} onOpenList={onOpenList} onHide={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: /^Road trip/ }));
+        fireEvent.click(screen.getByRole('button', { name: /^Most played/ }));
+
+        expect(onOpenList).toHaveBeenNthCalledWith(1, 'Playlist', 'p1');
+        expect(onOpenList).toHaveBeenNthCalledWith(2, 'SmartPlaylist', 's1');
+        expect(onResume).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Continue Road trip' }));
+        expect(onResume).toHaveBeenCalledWith(road);
+    });
+
+    it('hides a tile from its close button without playing it', () => {
+        vi.stubGlobal('ResizeObserver', NoopResizeObserver);
+        const onResume = vi.fn();
+        const onHide = vi.fn();
+        const road = item({});
+
+        render(<ContinueListeningRow items={[road]} onResume={onResume} onOpenList={vi.fn()} onHide={onHide} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Hide from Continue Listening' }));
+
+        expect(onHide).toHaveBeenCalledWith(road);
+        expect(onResume).not.toHaveBeenCalled();
     });
 });

@@ -49,7 +49,7 @@ describe('the player saving where a music queue stopped', () => {
         act(() => result.current.playQueue([song('1'), song('2'), song('3')], 1));
         act(() => { vi.advanceTimersByTime(1100); });
 
-        expect(saveResume).toHaveBeenCalledWith({ source: 'Playlist', sourceId: 'p1', trackIds: ['1', '2', '3'], index: 1 }, undefined);
+        expect(saveResume).toHaveBeenCalledWith({ source: 'Playlist', sourceId: 'p1', trackIds: ['1', '2', '3'], index: 1, positionSeconds: 0 }, undefined);
     });
 
     it('keeps the point when the player is closed', async () => {
@@ -61,6 +61,29 @@ describe('the player saving where a music queue stopped', () => {
         await act(async () => { await result.current.closePlayer(); });
 
         expect(saveResume).not.toHaveBeenCalledWith(expect.objectContaining({ trackIds: [] }), expect.anything());
+    });
+
+    it('keeps where in the song the player was closed', async () => {
+        const { result } = renderHook(() => usePlayer(), { wrapper });
+        const element = document.createElement('video');
+        result.current.videoRef.current = element;
+        act(() => result.current.playQueue([song('1'), song('2')], 1));
+        act(() => { vi.advanceTimersByTime(1100); });
+        saveResume.mockClear();
+        element.currentTime = 97.3;
+
+        await act(async () => { await result.current.closePlayer(); });
+
+        expect(saveResume).toHaveBeenCalledWith({ source: 'Playlist', sourceId: 'p1', trackIds: ['1', '2'], index: 1, positionSeconds: 97.3 }, undefined);
+    });
+
+    it('starts only the first song of a resumed queue at its place', () => {
+        const { result } = renderHook(() => usePlayer(), { wrapper });
+
+        act(() => result.current.playQueue([song('1'), song('2')], 0, 45));
+
+        expect(result.current.currentMedia).toMatchObject({ id: '1', startPosition: 45 });
+        expect(result.current.queue[1].startPosition).toBeUndefined();
     });
 
     it('clears the point when the last song ends by itself', () => {
