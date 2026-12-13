@@ -55,7 +55,9 @@ describe('podcast now playing', () => {
     it('seeks from the position bar', () => {
         const props = renderPodcast();
 
-        fireEvent.change(screen.getByRole('slider', { name: 'Playback position' }), { target: { value: '900' } });
+        const bar = screen.getByRole('slider', { name: 'Playback position' });
+        fireEvent.change(bar, { target: { value: '900' } });
+        fireEvent.pointerUp(bar);
 
         expect(props.onSeek).toHaveBeenCalledWith(900);
     });

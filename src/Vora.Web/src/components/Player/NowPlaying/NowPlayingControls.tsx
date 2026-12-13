@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { formatPlaybackTime } from '../../../utils/playbackTime';
 
 interface NowPlayingControlRowProps {
@@ -188,19 +188,38 @@ interface NowPlayingSeekBarProps {
 }
 
 export function NowPlayingSeekBar({ currentTime, duration, onSeek }: NowPlayingSeekBarProps) {
+    const heldRef = useRef<number | null>(null);
+    const [held, setHeld] = useState<number | null>(null);
+
+    const hold = (seconds: number | null) => {
+        heldRef.current = seconds;
+        setHeld(seconds);
+    };
+
+    const release = () => {
+        const seconds = heldRef.current;
+        if (seconds === null) return;
+        hold(null);
+        onSeek(seconds);
+    };
+
     return (
         <div className="mb-2 flex items-center gap-3 text-xs tabular-nums" style={{ color: 'var(--vora-text-muted)' }}>
-            <span className="min-w-10 text-right">{formatPlaybackTime(currentTime)}</span>
+            <span className="min-w-10 text-right">{formatPlaybackTime(held ?? currentTime)}</span>
             <input
                 type="range"
                 min={0}
                 max={Number.isFinite(duration) ? duration : 0}
-                step={0.1}
-                value={currentTime}
+                step="any"
+                value={held ?? currentTime}
                 onChange={e => {
                     const seconds = parseFloat(e.target.value);
-                    if (!Number.isNaN(seconds)) onSeek(seconds);
+                    if (!Number.isNaN(seconds)) hold(seconds);
                 }}
+                onPointerUp={release}
+                onPointerCancel={release}
+                onKeyUp={release}
+                onBlur={release}
                 aria-label="Playback position"
                 className="flex-1 cursor-pointer accent-[var(--vora-accent-500)]"
             />
