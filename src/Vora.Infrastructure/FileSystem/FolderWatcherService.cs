@@ -122,7 +122,11 @@ public class FolderWatcherService : IFolderWatcherService
         // of the two sets actually applies, once it is known.
         if (!MediaFileExtensions.IsMedia(filePath)) return;
 
-        await Task.Delay(5000);
+        if (!await WaitUntilCopiedAsync(filePath, CopyCheckInterval, CopyWaitLimit))
+        {
+            _logger.LogInformation("Skipping {FilePath}: it was removed before it finished copying.", filePath);
+            return;
+        }
 
         using var scope = _serviceProvider.CreateScope();
 
@@ -146,6 +150,43 @@ public class FolderWatcherService : IFolderWatcherService
         _logger.LogInformation("New media detected: {FilePath}. Triggering single-file ingestion.", filePath);
         var taskQueue = scope.ServiceProvider.GetRequiredService<ITaskQueueManager>();
         QueueSingleFileScan(taskQueue, library.Type, libraryId, filePath);
+    }
+
+    private static readonly TimeSpan CopyCheckInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan CopyWaitLimit = TimeSpan.FromHours(6);
+
+    internal static async Task<bool> WaitUntilCopiedAsync(string filePath, TimeSpan checkInterval, TimeSpan waitLimit, CancellationToken cancellationToken = default)
+    {
+        var previous = ReadFileState(filePath);
+        var waited = TimeSpan.Zero;
+        while (true)
+        {
+            await Task.Delay(checkInterval, cancellationToken);
+            waited += checkInterval;
+
+            var current = ReadFileState(filePath);
+            if (current is null) return false;
+            if (current == previous && current.Value.Length > 0) return true;
+            if (waited >= waitLimit) return true;
+            previous = current;
+        }
+    }
+
+    private static (long Length, DateTime LastWriteUtc)? ReadFileState(string filePath)
+    {
+        try
+        {
+            var info = new FileInfo(filePath);
+            return info.Exists ? (info.Length, info.LastWriteTimeUtc) : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private async Task ProcessFileDeletedAsync(Guid libraryId, string filePath)

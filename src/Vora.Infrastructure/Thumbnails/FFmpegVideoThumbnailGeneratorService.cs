@@ -65,6 +65,12 @@ public class FFmpegVideoThumbnailGeneratorService : IVideoThumbnailGeneratorServ
 
     public async Task<TimeSpan?> ProbeDurationAsync(string inputPath, CancellationToken cancellationToken = default)
     {
+        var probe = await RunDurationProbeAsync(inputPath, cancellationToken);
+        return probe.Duration;
+    }
+
+    private async Task<DurationProbe> RunDurationProbeAsync(string inputPath, CancellationToken cancellationToken)
+    {
         var startInfo = new ProcessStartInfo
         {
             FileName = "ffprobe",
@@ -83,21 +89,54 @@ public class FFmpegVideoThumbnailGeneratorService : IVideoThumbnailGeneratorServ
 
         using var process = new Process { StartInfo = startInfo };
         process.Start();
-        var stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
+        var stdout = await stdoutTask;
+        var stderr = Tail((await stderrTask).Trim(), 500);
 
         if (process.ExitCode != 0)
         {
-            _logger.LogWarning("ffprobe duration failed for {Input} with exit code {ExitCode}", inputPath, process.ExitCode);
-            return null;
+            _logger.LogWarning("ffprobe duration failed for {Input} with exit code {ExitCode}: {Stderr}", inputPath, process.ExitCode, stderr);
+            return new DurationProbe(null, false, DescribeProbeFailure(stderr));
         }
 
         if (double.TryParse(stdout.Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var seconds) && seconds > 0)
         {
-            return TimeSpan.FromSeconds(seconds);
+            return new DurationProbe(TimeSpan.FromSeconds(seconds), true, null);
         }
 
-        return null;
+        return new DurationProbe(null, true, "the file does not state its length");
+    }
+
+    private sealed record DurationProbe(TimeSpan? Duration, bool Opened, string? Failure);
+
+    private static TimeSpan? StoredLength(TimeSpan? known) => known is { } length && length > TimeSpan.Zero ? length : null;
+
+    internal static string DescribeProbeFailure(string stderr)
+    {
+        if (stderr.Contains("moov atom not found", StringComparison.OrdinalIgnoreCase))
+        {
+            return "the MP4 file is incomplete (its index, the moov atom, is missing). It may still be copying, or the download was cut short";
+        }
+
+        if (stderr.Contains("Permission denied", StringComparison.OrdinalIgnoreCase))
+        {
+            return "the server is not allowed to read the file (permission denied)";
+        }
+
+        if (stderr.Contains("No such file", StringComparison.OrdinalIgnoreCase))
+        {
+            return "the file is no longer there";
+        }
+
+        if (stderr.Contains("Invalid data found", StringComparison.OrdinalIgnoreCase))
+        {
+            return "FFmpeg cannot read it as video (invalid data). The file may be damaged or incomplete";
+        }
+
+        var lastLine = stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
+        return string.IsNullOrEmpty(lastLine) ? "ffprobe could not open it" : $"ffprobe said: {lastLine}";
     }
 
     public async Task<VideoThumbnailGenerationResult> GenerateAsync(
@@ -110,8 +149,10 @@ public class FFmpegVideoThumbnailGeneratorService : IVideoThumbnailGeneratorServ
         if (parameters.Width <= 0 || parameters.Height <= 0) throw new ArgumentOutOfRangeException(nameof(parameters), "Width and Height must be positive");
         if (parameters.SpriteColumns <= 0) throw new ArgumentOutOfRangeException(nameof(parameters), "SpriteColumns must be positive");
 
-        var duration = await ProbeDurationAsync(parameters.InputPath, cancellationToken)
-            ?? throw new InvalidOperationException($"Could not probe duration for {parameters.InputPath}");
+        var probe = await RunDurationProbeAsync(parameters.InputPath, cancellationToken);
+        var duration = probe.Duration
+            ?? (probe.Opened ? StoredLength(parameters.KnownDuration) : null)
+            ?? throw new InvalidOperationException($"Could not read the length of {parameters.InputPath}: {probe.Failure}.");
 
         var spriteCount = Math.Max(1, (int)Math.Ceiling(duration.TotalSeconds / parameters.IntervalSeconds));
         var spriteColumns = parameters.SpriteColumns;
@@ -142,7 +183,7 @@ public class FFmpegVideoThumbnailGeneratorService : IVideoThumbnailGeneratorServ
         {
             _logger.LogError("ffmpeg sprite generation failed for {Input}. ExitCode={ExitCode}. Stderr tail: {Stderr}",
                 parameters.InputPath, exitCode, stderrTail);
-            throw new InvalidOperationException($"ffmpeg sprite generation failed for {parameters.InputPath}");
+            throw new InvalidOperationException($"FFmpeg could not decode {parameters.InputPath}. The file may be damaged or unreadable.");
         }
 
         var vtt = BuildVtt(spriteCount, spriteColumns, parameters.Width, parameters.Height, parameters.IntervalSeconds, Path.GetFileName(finalSpritePath));

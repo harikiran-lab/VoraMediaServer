@@ -97,7 +97,7 @@ A task can show a friendly name even when the caller didn't pass one. `EnqueueTa
 
 ## Folder watcher → per-file ingest
 
-`FolderWatcherService` (`Vora.Infrastructure/FileSystem`) starts a watcher provider per library with real-time watching enabled (restarted on boot by `StartupWatcherService`). On a new supported media file it debounces 5s then queues a single-file ingest:
+`FolderWatcherService` (`Vora.Infrastructure/FileSystem`) starts a watcher provider per library with real-time watching enabled (restarted on boot by `StartupWatcherService`). On a new supported media file it waits until the file has finished copying (`WaitUntilCopiedAsync`: its size and modified time unchanged across a 5s check and the file not empty, giving up after 6 hours and ingesting anyway; a file removed meanwhile is dropped), then queues a single-file ingest. A flat 5s wait ingested files still being copied, and an MP4 mid-copy has no moov atom yet, so its probe and its scrub-bar thumbnails failed:
 
 ```csharp
 taskQueue.QueueScanNewFile(libraryId, filePath);        // Movie / TvShow
@@ -122,7 +122,7 @@ The same applies to the **write** side: `IngestMusicFilesAsync` guards per track
 
 Not a style preference: the two held private copies and the watcher's had no audio formats, so a monitored music library reported itself watched and discarded every event. `FolderWatcherReconciliationTests` asserts with `BeSameAs` (reference identity) that the watcher hands back the shared lists, so reintroducing a literal fails the build.
 
-Note that `Vora.Plugins` references nothing else in the solution, so it can hold the lists but not the `LibraryType` mapping. **The watcher picks the set from the library's type, not the file's** — `FolderWatcherService.ExtensionsFor(LibraryType)` — because the single-file scanners are dispatched by type, so a stray `.mp3` in a movie library would otherwise be handed to the movie parser. A cheap `MediaFileExtensions.IsMedia` union check rejects the non-media noise (`.nfo`, `.srt`, cover art) *before* the 5s delay and the DI scope; the exact per-type check runs once the library is resolved. Both gates apply on the **add, delete and reconciliation** paths alike.
+Note that `Vora.Plugins` references nothing else in the solution, so it can hold the lists but not the `LibraryType` mapping. **The watcher picks the set from the library's type, not the file's** — `FolderWatcherService.ExtensionsFor(LibraryType)` — because the single-file scanners are dispatched by type, so a stray `.mp3` in a movie library would otherwise be handed to the movie parser. A cheap `MediaFileExtensions.IsMedia` union check rejects the non-media noise (`.nfo`, `.srt`, cover art) *before* the copy wait and the DI scope; the exact per-type check runs once the library is resolved. Both gates apply on the **add, delete and reconciliation** paths alike.
 
 Unrelated extension lists elsewhere (`MusicEndpoints`' extension→format map, `IptvPassthroughService`' audio-stream sniffing) answer different questions and are deliberately *not* folded in here.
 

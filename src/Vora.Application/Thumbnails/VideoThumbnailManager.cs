@@ -319,6 +319,7 @@ public class VideoThumbnailManager : IVideoThumbnailManager
                         Height = settings.VideoThumbnailHeight,
                         JpegQuality = settings.VideoThumbnailJpegQuality,
                         SpriteColumns = settings.VideoThumbnailSpriteColumns,
+                        KnownDuration = representative.Duration,
                         HardwareDecoder = hardwareDecoder
                     },
                     spritePath,
@@ -332,7 +333,7 @@ public class VideoThumbnailManager : IVideoThumbnailManager
             catch (Exception ex)
             {
                 _logger.LogError(ex, "ffmpeg generation failed for {MediaItemId} part {PartId} ({Input}); skipping this cut", mediaItemId, representative.Id, representative.FilePath);
-                await RaiseThumbnailFailureAlertAsync(mediaItemId, representative.FilePath);
+                await RaiseThumbnailFailureAlertAsync(mediaItemId, ex.Message);
                 continue;
             }
 
@@ -427,7 +428,7 @@ public class VideoThumbnailManager : IVideoThumbnailManager
     // A broken/unreadable source file will fail every scheduled pass, so the alert
     // is deduplicated on the item id: the admin gets one actionable notification
     // (which file to fix) rather than a fresh one on every run until it's cleared.
-    private async Task RaiseThumbnailFailureAlertAsync(Guid mediaItemId, string input)
+    private async Task RaiseThumbnailFailureAlertAsync(Guid mediaItemId, string reason)
     {
         try
         {
@@ -435,7 +436,7 @@ public class VideoThumbnailManager : IVideoThumbnailManager
             await _adminNotifications.RaiseAsync(
                 AdminNotificationSeverity.Warning,
                 "Video preview thumbnails failed",
-                $"Could not generate scrub-bar thumbnails for \"{title}\". The source file may be corrupt or unreadable: {input}",
+                $"Could not generate scrub-bar thumbnails for \"{title}\". {reason}",
                 $"{{\"thumbnailFailure\":\"{mediaItemId}\"}}",
                 deduplicateByContext: true);
         }

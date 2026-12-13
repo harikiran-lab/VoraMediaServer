@@ -10,6 +10,7 @@ public class VideoThumbnailGenerationParameters
     public int Height { get; init; }
     public int JpegQuality { get; init; }
     public int SpriteColumns { get; init; }
+    public TimeSpan? KnownDuration { get; init; }
 
     public HardwareAccelerator? HardwareDecoder { get; init; }
 }
