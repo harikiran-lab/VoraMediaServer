@@ -7,6 +7,7 @@ export interface ContinueWatchingItem {
     type: string;
     posterUrl?: string;
     backgroundUrl?: string;
+    stillUrl?: string;
     releaseDate?: string;
     resumePositionSeconds?: number;
     durationSeconds?: number;
