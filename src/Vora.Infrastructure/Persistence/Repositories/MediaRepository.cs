@@ -1615,22 +1615,26 @@ public partial class MediaRepository : IMediaRepository
 
     public async Task<int> RemoveExtrasWhoseFilesAreGoneAsync(Guid libraryId)
     {
+        var library = await _context.MediaLibraries.AsNoTracking().FirstOrDefaultAsync(l => l.Id == libraryId);
+        var reachableRoots = (library?.FolderPaths ?? new List<string>()).Where(IsListedFolder).ToList();
+        if (reachableRoots.Count == 0) return 0;
+
         var parts = await _context.MediaParts
             .Where(p => p.MediaExtra != null && p.MediaExtra.MediaItem.LibraryId == libraryId)
             .ToListAsync();
 
-        var gone = parts.Where(p => ExtraFileIsGone(p.FilePath)).ToList();
+        var gone = parts.Where(p => IsUnder(p.FilePath, reachableRoots) && !System.IO.File.Exists(p.FilePath)).ToList();
         if (gone.Count == 0) return 0;
 
         await RemoveExtraPartsAsync(gone);
         return gone.Count;
     }
 
-    private static bool ExtraFileIsGone(string filePath)
-    {
-        var folder = Path.GetDirectoryName(filePath);
-        return !string.IsNullOrEmpty(folder) && Directory.Exists(folder) && !System.IO.File.Exists(filePath);
-    }
+    private static bool IsListedFolder(string folder) =>
+        Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any();
+
+    private static bool IsUnder(string filePath, IEnumerable<string> roots) =>
+        roots.Any(root => filePath.StartsWith(root.TrimEnd('/', '\\') + Path.DirectorySeparatorChar, StringComparison.Ordinal));
 
     private async Task RemoveExtraPartsAsync(IReadOnlyCollection<MediaPart> parts)
     {

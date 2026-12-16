@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Vora.Domain.Entities.Media;
+using Vora.Domain.Entities.Library;
 using Vora.Domain.Enums;
 using Vora.Infrastructure.Persistence;
 using Vora.Infrastructure.Persistence.Repositories;
@@ -10,7 +11,8 @@ namespace Vora.Infrastructure.Tests;
 
 public sealed class ExtrasWithMissingFilesTests : IDisposable
 {
-    private readonly string _folder = Directory.CreateTempSubdirectory("vora-extras-").FullName;
+    private readonly string _root = Directory.CreateTempSubdirectory("vora-extras-").FullName;
+    private readonly string _folder;
     private readonly VoraDbContext _db = new(new DbContextOptionsBuilder<VoraDbContext>()
         .UseInMemoryDatabase("extras-missing-" + Guid.NewGuid().ToString("N"))
         .Options);
@@ -19,6 +21,8 @@ public sealed class ExtrasWithMissingFilesTests : IDisposable
 
     public ExtrasWithMissingFilesTests()
     {
+        _folder = Directory.CreateDirectory(Path.Combine(_root, "Fargo (2014)")).FullName;
+        _db.MediaLibraries.Add(new MediaLibrary { Id = _libraryId, Name = "Shows", FolderPaths = [_root] });
         _db.Set<Movie>().Add(new Movie { Id = _movieId, Title = "Fargo", LibraryId = _libraryId });
         _db.SaveChanges();
     }
@@ -26,7 +30,7 @@ public sealed class ExtrasWithMissingFilesTests : IDisposable
     public void Dispose()
     {
         _db.Dispose();
-        Directory.Delete(_folder, recursive: true);
+        Directory.Delete(_root, recursive: true);
     }
 
     private MediaRepository Repository() => new(NullLogger<MediaRepository>.Instance, _db);
@@ -61,14 +65,47 @@ public sealed class ExtrasWithMissingFilesTests : IDisposable
     }
 
     [Fact]
-    public async Task A_trailer_in_a_folder_that_cannot_be_seen_is_left_alone()
+    public async Task A_trailer_left_in_a_renamed_folder_is_dropped()
     {
-        var offline = AddExtra(Path.Combine(_folder, "offline-share", "Fargo (2014)-trailer.mp4"));
+        var oldFolder = AddExtra(Path.Combine(_root, "Fargo Season 1 to 5 Mp4 1080p", "Fargo-trailer.mp4"));
+        var oldCase = AddExtra(Path.Combine(_root, "fargo (2014)", "Fargo (2014)-trailer.mp4"));
+        var onDisk = AddExtra(ExistingFile("Fargo (2014)-trailer.mp4"));
+
+        var removed = await Repository().RemoveExtrasWhoseFilesAreGoneAsync(_libraryId);
+
+        Assert.Equal(2, removed);
+        Assert.Equal([onDisk], await _db.MediaExtras.Select(e => e.Id).ToListAsync());
+        Assert.DoesNotContain(oldFolder, await _db.MediaExtras.Select(e => e.Id).ToListAsync());
+        Assert.DoesNotContain(oldCase, await _db.MediaExtras.Select(e => e.Id).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Nothing_is_dropped_while_the_library_folder_cannot_be_seen()
+    {
+        var library = await _db.MediaLibraries.SingleAsync();
+        library.FolderPaths = [Path.Combine(_root, "offline-share")];
+        await _db.SaveChangesAsync();
+        var offline = AddExtra(Path.Combine(_root, "offline-share", "Fargo (2014)", "Fargo (2014)-trailer.mp4"));
 
         var removed = await Repository().RemoveExtrasWhoseFilesAreGoneAsync(_libraryId);
 
         Assert.Equal(0, removed);
         Assert.Equal([offline], await _db.MediaExtras.Select(e => e.Id).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Nothing_is_dropped_while_the_library_folder_is_empty()
+    {
+        var emptyMount = Directory.CreateDirectory(Path.Combine(_root, "unmounted")).FullName;
+        var library = await _db.MediaLibraries.SingleAsync();
+        library.FolderPaths = [emptyMount];
+        await _db.SaveChangesAsync();
+        var extra = AddExtra(Path.Combine(emptyMount, "Fargo (2014)", "Fargo (2014)-trailer.mp4"));
+
+        var removed = await Repository().RemoveExtrasWhoseFilesAreGoneAsync(_libraryId);
+
+        Assert.Equal(0, removed);
+        Assert.Equal([extra], await _db.MediaExtras.Select(e => e.Id).ToListAsync());
     }
 
     [Fact]
