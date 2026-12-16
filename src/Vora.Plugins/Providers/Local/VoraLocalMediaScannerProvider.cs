@@ -961,6 +961,7 @@ public class VoraLocalMediaScannerProvider : ILocalMediaScannerProvider
     // attached to its parent.
     private async Task CleanupLegacyExtrasAsync(LibraryHandle library)
     {
+        await _ingestionService.RemoveExtrasWhoseFilesAreGoneAsync(library);
         var itemPaths = await _ingestionService.GetLibraryItemFilePathsAsync(library) ?? new List<string>();
         foreach (var path in itemPaths.Where(IsExtraFile))
         {

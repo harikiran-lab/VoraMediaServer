@@ -116,6 +116,12 @@ Before this, every TV extra went on the show, season folders included. At the st
 
 A file is moved once: after the move it is no longer a show extra, and a scan with nothing to move makes no database write.
 
+### An extra whose file is gone
+
+Deleting or renaming an extra's file removes the extra. The folder watcher's delete (and a media server webhook's) goes through `MarkMediaMissingByFilePathAsync`, which drops an extra's part with that path and the extra once it has no part left; extras are never kept in Media Trash. Every movie and TV scan starts by doing the same for the whole library (`RemoveExtrasWhoseFilesAreGoneAsync`, from `CleanupLegacyExtrasAsync`), so an extra the watcher missed goes too. A part whose folder can't be listed is left alone, so an offline share doesn't wipe a library's extras.
+
+Before this, a renamed trailer (`Fargo (2014).mp4` in `Trailers/` → `Fargo (2014)-trailer.mp4`) stayed in the database beside the extra for its new name. The page then listed it twice and the backdrop and Play trailer picked the old row first, whose file no longer exists, so `/api/streaming/play` answered 404 ("file path null" in the log) and no trailer played.
+
 ## Order: local files first
 
 A file in the library always comes before a link. Every client follows the same rules:

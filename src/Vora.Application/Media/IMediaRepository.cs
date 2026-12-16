@@ -119,6 +119,7 @@ public interface IMediaRepository
     Task RemoveMediaVideosAsync(IEnumerable<MediaVideo> videos);
     Task AddMediaExtraAsync(MediaExtra extra);
     Task<List<string>> GetTvShowExtraFilePathsAsync(Guid libraryId);
+    Task<int> RemoveExtrasWhoseFilesAreGoneAsync(Guid libraryId);
     Task<int> MoveTvShowExtrasToSeasonsAsync(Guid libraryId, IReadOnlyDictionary<string, int> seasonByFile);
     Task DeleteMediaByFilePathAsync(string filePath);
     Task MarkMediaMissingByFilePathAsync(string filePath);

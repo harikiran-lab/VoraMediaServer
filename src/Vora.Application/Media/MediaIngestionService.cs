@@ -604,6 +604,9 @@ public class MediaIngestionService : IMediaIngestionService
     public Task<List<string>> GetTvShowExtraFilePathsAsync(LibraryHandle library) =>
         _repository.GetTvShowExtraFilePathsAsync(library.Value);
 
+    public Task<int> RemoveExtrasWhoseFilesAreGoneAsync(LibraryHandle library) =>
+        _repository.RemoveExtrasWhoseFilesAreGoneAsync(library.Value);
+
     public async Task MoveTvShowExtrasToSeasonsAsync(LibraryHandle library, IReadOnlyDictionary<string, int> seasonByFile)
     {
         if (seasonByFile.Count == 0) return;

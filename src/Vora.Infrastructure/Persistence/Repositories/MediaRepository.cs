@@ -1613,6 +1613,39 @@ public partial class MediaRepository : IMediaRepository
         await _context.SaveChangesAsync();
     }
 
+    public async Task<int> RemoveExtrasWhoseFilesAreGoneAsync(Guid libraryId)
+    {
+        var parts = await _context.MediaParts
+            .Where(p => p.MediaExtra != null && p.MediaExtra.MediaItem.LibraryId == libraryId)
+            .ToListAsync();
+
+        var gone = parts.Where(p => ExtraFileIsGone(p.FilePath)).ToList();
+        if (gone.Count == 0) return 0;
+
+        await RemoveExtraPartsAsync(gone);
+        return gone.Count;
+    }
+
+    private static bool ExtraFileIsGone(string filePath)
+    {
+        var folder = Path.GetDirectoryName(filePath);
+        return !string.IsNullOrEmpty(folder) && Directory.Exists(folder) && !System.IO.File.Exists(filePath);
+    }
+
+    private async Task RemoveExtraPartsAsync(IReadOnlyCollection<MediaPart> parts)
+    {
+        var extraIds = parts.Select(p => p.MediaExtraId).OfType<Guid>().Distinct().ToList();
+        var partIds = parts.Select(p => p.Id).ToList();
+        _context.MediaParts.RemoveRange(parts);
+
+        var emptied = await _context.MediaExtras
+            .Where(e => extraIds.Contains(e.Id) && !e.Parts.Any(p => !partIds.Contains(p.Id)))
+            .ToListAsync();
+        _context.MediaExtras.RemoveRange(emptied);
+
+        await _context.SaveChangesAsync();
+    }
+
     public Task<List<string>> GetTvShowExtraFilePathsAsync(Guid libraryId) =>
         _context.MediaParts
             .AsNoTracking()
@@ -1731,7 +1764,14 @@ public partial class MediaRepository : IMediaRepository
             .Include(m => m.MediaParts)
             .FirstOrDefaultAsync(m => m.MediaParts.Any(p => p.FilePath == filePath));
 
-        if (item == null) return;
+        if (item == null)
+        {
+            var extraParts = await _context.MediaParts
+                .Where(p => p.MediaExtraId != null && p.FilePath == filePath)
+                .ToListAsync();
+            if (extraParts.Count > 0) await RemoveExtraPartsAsync(extraParts);
+            return;
+        }
 
         var partToRemove = item.MediaParts.FirstOrDefault(p => p.FilePath == filePath);
         if (partToRemove == null) return;
