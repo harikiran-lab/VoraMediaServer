@@ -125,7 +125,7 @@ public class PostgresRowLimitOrderTests(PostgresDatabase database) : IClassFixtu
         }
 
         await using var db = database.NewContext();
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(current.Id, null, null, null);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(current.Id, null, null, null, MediaAccessFilter.Everything);
 
         result.RelatedLists.Should().ContainSingle(list => list.Title == "More from this Director")
             .Which.Items.Select(item => item.Title).Should().Equal("Newer " + tag, "Older " + tag, "Undated " + tag);

@@ -9,17 +9,19 @@ const PROFILE = '8e35a9ec-bb9a-4dfa-b687-00833e862cf9';
 
 const mocks = vi.hoisted(() => ({
     getWatchlist: vi.fn(),
+    discover: true,
     handlers: new Map<string, (payload: unknown) => void>(),
 }));
 
 vi.mock('../../api/Watchlist/watchlistService', () => ({ watchlistService: { getWatchlist: mocks.getWatchlist } }));
 vi.mock('../../api/client', () => ({ profileIdForServer: () => PROFILE }));
+vi.mock('../../hooks/useFeatureFlags', () => ({ useFeatureFlags: () => ({ discover: mocks.discover }) }));
 vi.mock('../../hooks/useSignalREvent', () => ({
     useSignalREvent: (name: string, handler: (payload: unknown) => void) => { mocks.handlers.set(name, handler); },
 }));
 vi.mock('../../components/Client/Primitives/MediaCard', () => ({
-    default: ({ title, captionLines, inWatchlist, badge, topLeftBadge }: { title: string; captionLines?: string[]; inWatchlist?: boolean; badge?: ReactNode; topLeftBadge?: ReactNode }) => (
-        <div data-testid="tile" data-bookmarked={inWatchlist ? 'yes' : undefined} data-has-top-left={topLeftBadge ? 'yes' : undefined}>
+    default: ({ title, captionLines, inWatchlist, badge, topLeftBadge, onClick }: { title: string; captionLines?: string[]; inWatchlist?: boolean; badge?: ReactNode; topLeftBadge?: ReactNode; onClick?: () => void }) => (
+        <div data-testid="tile" data-bookmarked={inWatchlist ? 'yes' : undefined} data-has-top-left={topLeftBadge ? 'yes' : undefined} data-opens={onClick ? 'yes' : 'no'}>
             {title}
             <div data-testid="corner">{badge}</div>
             <div data-testid="caption">{(captionLines ?? []).join('|')}</div>
@@ -41,6 +43,25 @@ describe('WatchlistPage', () => {
     beforeEach(() => {
         mocks.getWatchlist.mockReset();
         mocks.handlers.clear();
+        mocks.discover = true;
+    });
+
+    it('opens a title only from the library when the viewer has no Discover', async () => {
+        mocks.discover = false;
+        mocks.getWatchlist.mockResolvedValue([{ ...entry('1', 'Heat'), mediaItemId: 'library-heat' }, entry('2', 'Ronin')]);
+        render(<MemoryRouter><WatchlistPage /></MemoryRouter>);
+        await screen.findByText('Ronin');
+
+        const [heat, ronin] = screen.getAllByTestId('tile');
+        expect(heat).toHaveAttribute('data-opens', 'yes');
+        expect(ronin).toHaveAttribute('data-opens', 'no');
+    });
+
+    it('opens every title when the viewer has Discover', async () => {
+        mocks.getWatchlist.mockResolvedValue([entry('2', 'Ronin')]);
+        render(<MemoryRouter><WatchlistPage /></MemoryRouter>);
+
+        expect(await screen.findByTestId('tile')).toHaveAttribute('data-opens', 'yes');
     });
 
     it("drops a title removed on any device as soon as the server says this profile's watchlist changed", async () => {

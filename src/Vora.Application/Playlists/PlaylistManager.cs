@@ -14,7 +14,7 @@ public interface IPlaylistManager
     Task<Guid> CreatePlaylistAsync(Guid profileId, string name, string? description, PlaylistMediaType mediaType);
     Task<Guid> CreatePlaylistFromMediaAsync(Guid profileId, string name, string? description, PlaylistMediaType mediaType, IReadOnlyList<Guid> mediaIds);
     Task<Guid> CreatePlaylistWithItemsAsync(Guid profileId, string name, string? description, PlaylistMediaType mediaType, IReadOnlyList<Guid> mediaIds);
-    Task AddToPlaylistAsync(Guid playlistId, Guid profileId, Guid mediaItemId);
+    Task<bool> AddToPlaylistAsync(Guid playlistId, Guid profileId, Guid mediaItemId, PlaylistAccessFilter access);
     Task RemoveFromPlaylistAsync(Guid playlistId, Guid profileId, Guid playlistItemId);
     Task ReorderPlaylistAsync(Guid playlistId, Guid profileId, List<Guid> itemIds);
     Task<bool> MarkAllUnplayedAsync(Guid playlistId, Guid profileId, PlaylistAccessFilter access);
@@ -79,14 +79,16 @@ public class PlaylistManager : IPlaylistManager
         return await CreatePlaylistFromMediaAsync(profileId, name, description, mediaType, mediaIds.Where(existing.Contains).ToList());
     }
 
-    public async Task AddToPlaylistAsync(Guid playlistId, Guid profileId, Guid mediaItemId)
+    public async Task<bool> AddToPlaylistAsync(Guid playlistId, Guid profileId, Guid mediaItemId, PlaylistAccessFilter access)
     {
-        if (!await _repository.IsPlaylistOwnerAsync(playlistId, profileId)) return;
+        if (!await _repository.IsVisibleAsync(mediaItemId, access)) return false;
+        if (!await _repository.IsPlaylistOwnerAsync(playlistId, profileId)) return true;
 
         int nextOrder = await _repository.GetMaxItemOrderAsync(playlistId) + 1;
 
         await _repository.AddPlaylistItemAsync(new PlaylistItem { PlaylistId = playlistId, MediaItemId = mediaItemId, Order = nextOrder });
         await _repository.TouchPlaylistAsync(playlistId);
+        return true;
     }
 
     public async Task RemoveFromPlaylistAsync(Guid playlistId, Guid profileId, Guid playlistItemId)

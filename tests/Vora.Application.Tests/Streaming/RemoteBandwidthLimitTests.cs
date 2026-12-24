@@ -9,6 +9,7 @@ using Vora.Domain.Entities.Media;
 using Vora.Domain.Entities.Settings;
 using Vora.Domain.Entities.Streaming;
 using Vora.Domain.Entities.Users;
+using Vora.Application.Media;
 
 namespace Vora.Application.Tests.Streaming;
 
@@ -34,7 +35,7 @@ public class RemoteBandwidthLimitTests
         _repository.ResolvePlayableMediaIdAsync(_mediaId, Arg.Any<Guid?>()).Returns(_mediaId);
         _repository.GetMediaStreamInfoAsync(_mediaId).Returns(stream);
         _repository.GetMediaExtraAsync(_extra.Id).Returns(_extra);
-        _repository.GetExtraStreamInfoAsync(_extra.Id).Returns(new MediaStreamInfoDto { Id = _extra.Id, Parts = [new MediaPartStreamInfoDto { Id = Guid.NewGuid(), Resolution = "1080p" }] });
+        _repository.GetExtraStreamInfoAsync(_extra.Id).Returns(new MediaStreamInfoDto { Id = _extra.Id, Parts = [new MediaPartStreamInfoDto { Id = Guid.NewGuid(), FilePath = ExtraFiles.OnDisk, Resolution = "1080p" }] });
         _repository.GetClientDeviceAsync(DeviceId).Returns(_ => new ClientDevice { DeviceId = DeviceId });
         _repository.GetNowPlayingSessionsAsync(Arg.Any<DateTime>()).Returns(_ => _playing);
         _repository.CreateSessionAsync(Arg.Any<StreamSession>()).Returns(call => call.Arg<StreamSession>());
@@ -62,7 +63,7 @@ public class RemoteBandwidthLimitTests
     private static NowPlayingSessionDto RemoteStream(int kbps) => new() { DeviceId = "tv-" + Guid.NewGuid().ToString("N"), IpAddress = "198.51.100.7", BandwidthKbps = kbps };
 
     private Task PlayAsync(string address) =>
-        Manager().PreviewDecisionAsync(_mediaId, DeviceId, Guid.NewGuid(), null, clientAddress: address);
+        Manager().PreviewDecisionAsync(_mediaId, DeviceId, Guid.NewGuid(), null, MediaAccessFilter.Everything, clientAddress: address);
 
     private Task PlayExtraAsync(string address) =>
         Manager().StartExtraSessionAsync(_extra.Id, DeviceId, Guid.NewGuid(), null, 0, clientAddress: address);

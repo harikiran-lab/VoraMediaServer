@@ -85,7 +85,7 @@ Surfaced through `/api/music/recommendations/mixes`, rendered in the Music tab "
 
 ## Lyrics
 
-`ILyricsProvider` is a Vora plugin. Implementations: `LrcLibLyricsProvider` (primary, free), `GeniusLyricsProvider` (fallback). `MusicManager.GetTrackLyricsAsync` tries embedded → external `.lrc` file → providers in registration order. Returns `LyricsResult` with `PlainLyrics`, `SyncedLyrics`, `IsSynced`. Surfaced in `NowPlayingFullscreen`. The For You song rows (Because you played, Recently Played) show each song's listeners (ListenBrainz or Last.fm, with that service's mark) under it, as Recently Added shows album plays; `MusicManager.MapArtistTracksWithLikesAsync` and `MusicRecommendationManager.MapArtistTrack` carry `GlobalListeners` / `GlobalPlays` / `PopularitySource`.
+Where a song's lyrics come from (a `.lrc` file beside it, its tags, then LRCLIB and Genius, asked by the song's own artist on a compilation) is in [`lyrics.md`](lyrics.md). They are shown in `NowPlayingFullscreen`. The For You song rows (Because you played, Recently Played) show each song's listeners (ListenBrainz or Last.fm, with that service's mark) under it, as Recently Added shows album plays; `MusicManager.MapArtistTracksWithLikesAsync` and `MusicRecommendationManager.MapArtistTrack` carry `GlobalListeners` / `GlobalPlays` / `PopularitySource`.
 
 ## Listening data and scrobbling
 
@@ -98,7 +98,7 @@ ListenBrainz (popularity, similar artists, scrobbling) and MusicBrainz (ids, gen
 - `PlayerContext` sends a heartbeat every 10s while music is playing (`POST /api/music/playback/heartbeat`).
 - Stop on close → `POST /api/music/playback/stop`.
 - SignalR `ServerPlaybackUpdated` event fires after each heartbeat/stop.
-- Music tab "Listening Now" panel listens for the event and re-fetches `/api/music/playback/active` (excluding current profile).
+- Music tab "Listening Now" panel listens for the event and re-fetches `/api/music/playback/active` (excluding current profile). A non-admin sees only profiles on its own account; a restricted profile sees only songs it can open (`ListeningNowManager`).
 
 No persistence — restart wipes it.
 
@@ -106,7 +106,7 @@ No persistence — restart wipes it.
 
 `POST /api/music/tracks/{trackId}/played` with `{ durationListenedSeconds, completed, source?, sourceId? }`. **Every client posts here** — web, TV, phone — so the rules below are the contract, not the web player's implementation.
 
-Returns `200 { recorded, outcome }`, where `outcome` is `Recorded`, `BelowThreshold` or `UnknownTrack`. A post that does not qualify is discarded on purpose, which is a correct result rather than a client error, so it is not a 4xx — but it is reported, because otherwise a client posting at the wrong moment sees success and no history and has nothing on either side to connect the two. `UnknownTrack` is kept distinct so a bad track id is not mistaken for a threshold bug.
+Returns `200 { recorded, outcome }`, where `outcome` is `Recorded`, `BelowThreshold` or `UnknownTrack`. A post that does not qualify is discarded on purpose, which is a correct result rather than a client error, so it is not a 4xx — but it is reported, because otherwise a client posting at the wrong moment sees success and no history and has nothing on either side to connect the two. `UnknownTrack` is kept distinct so a bad track id is not mistaken for a threshold bug. A song the profile's music access does not reach is also `UnknownTrack`, so nothing is recorded or scrobbled for it.
 
 - **Post once, when the listen ENDS**: the track finished, the queue moved on, or the app is closing. Not when a threshold is crossed. The web player held a `recordedPlayTrackIdRef` set at the threshold and checked the same ref in `onEnded`, so `onEnded` never fired and every row stored "~30 seconds, not completed" regardless of what was heard.
 - **`durationListenedSeconds` is the FURTHEST position reached**, not the latest. Seeking back to replay a passage must not reduce it.

@@ -102,7 +102,7 @@ public class MusicRecommendationRepository : IMusicRecommendationRepository
         var playsQuery = _context.TrackPlayHistory
             .AsNoTracking()
             .Where(p => p.ProfileId == profileId && p.PlayedAt >= cutoff)
-            .Join(_context.Tracks, p => p.TrackId, t => t.Id, (p, t) => new { Play = p, Track = t })
+            .Join(_context.Tracks.ApplyMusicRatings(access), p => p.TrackId, t => t.Id, (p, t) => new { Play = p, Track = t })
             .Where(pt => pt.Track.AlbumId != null)
             .Join(_context.Albums, pt => pt.Track.AlbumId, a => (Guid?)a.Id, (pt, a) => new { pt.Play, pt.Track, Album = a });
 
@@ -500,12 +500,7 @@ public class MusicRecommendationRepository : IMusicRecommendationRepository
         var nameList = names.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.ToLower()).Distinct().ToList();
         if (nameList.Count == 0) return new Dictionary<string, Domain.Entities.Media.Artist>(StringComparer.OrdinalIgnoreCase);
 
-        var query = _context.Artists.AsNoTracking().Where(a => nameList.Contains(a.Name.ToLower()));
-        if (!access.HasAllLibraryAccess)
-        {
-            var allowed = access.AllowedLibraryIds;
-            query = query.Where(a => allowed.Contains(a.LibraryId));
-        }
+        var query = _context.ArtistsFor(access).Where(a => nameList.Contains(a.Name.ToLower()));
 
         var rows = await query.ToListAsync();
         return rows.ToDictionary(a => a.Name, a => a, StringComparer.OrdinalIgnoreCase);
@@ -516,12 +511,7 @@ public class MusicRecommendationRepository : IMusicRecommendationRepository
         var ids = musicBrainzIds.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim().ToLowerInvariant()).Distinct().ToList();
         if (ids.Count == 0) return new Dictionary<string, Domain.Entities.Media.Artist>(StringComparer.OrdinalIgnoreCase);
 
-        var query = _context.Artists.AsNoTracking().Where(a => a.MusicBrainzId != null && ids.Contains(a.MusicBrainzId.ToLower()));
-        if (!access.HasAllLibraryAccess)
-        {
-            var allowed = access.AllowedLibraryIds;
-            query = query.Where(a => allowed.Contains(a.LibraryId));
-        }
+        var query = _context.ArtistsFor(access).Where(a => a.MusicBrainzId != null && ids.Contains(a.MusicBrainzId.ToLower()));
 
         var rows = await query.OrderBy(a => a.Id).ToListAsync();
         var byId = new Dictionary<string, Domain.Entities.Media.Artist>(StringComparer.OrdinalIgnoreCase);
@@ -584,7 +574,7 @@ public class MusicRecommendationRepository : IMusicRecommendationRepository
         var query = _context.TrackPlayHistory
             .AsNoTracking()
             .Where(p => p.ProfileId == profileId)
-            .Join(_context.Tracks, p => p.TrackId, t => t.Id, (p, t) => new { Play = p, Track = t })
+            .Join(_context.Tracks.ApplyMusicRatings(access), p => p.TrackId, t => t.Id, (p, t) => new { Play = p, Track = t })
             .Where(x => x.Track.AlbumId != null)
             .Join(_context.Albums, x => x.Track.AlbumId, a => (Guid?)a.Id, (x, a) => new { x.Play, x.Track, Album = a });
 

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Vora.Application.Collections;
 using Vora.Application.Collections.Dtos;
 using Vora.Application.Collections.ViewModels;
+using Vora.Application.Media;
 using Vora.Domain.Entities.Collections;
 using Vora.Domain.Entities.Library;
 using Vora.Domain.Entities.Media;
@@ -12,8 +13,8 @@ namespace Vora.Infrastructure.Persistence.Repositories;
 
 public class CollectionRepository(VoraDbContext context) : ICollectionRepository
 {
-    public Task<CollectionDetailsVM?> GetDetailsAsync(Guid id, Guid? profileId, bool hasAllAccess, List<Guid> allowedLibs) =>
-        GetProjectedByIdAsync(id, CollectionDetailsVM.ProjectionFor(profileId, context.UserMediaStates), hasAllAccess, allowedLibs);
+    public Task<CollectionDetailsVM?> GetDetailsAsync(Guid id, Guid? profileId, MediaAccessFilter access) =>
+        GetProjectedByIdAsync(id, CollectionDetailsVM.ProjectionFor(profileId, context.UserMediaStates, access), access.HasAllLibraryAccess, access.AllowedLibraryIds);
 
     public Task<T?> GetProjectedByIdAsync<T>(Guid id, Expression<Func<Collection, T>> projection, bool hasAllAccess = true, List<Guid>? allowedLibs = null)
     {

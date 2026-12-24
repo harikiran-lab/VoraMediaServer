@@ -2,6 +2,7 @@
 using Vora.Application.Collections.Dtos;
 using Vora.Application.Collections.Requests;
 using Vora.Application.Collections.ViewModels;
+using Vora.Application.Media;
 using Vora.Application.Settings;
 using Vora.Application.Tasks;
 using Vora.Domain.Entities.Library;
@@ -13,12 +14,12 @@ public interface ICollectionManager
 {
     Task<List<CollectionScheduleDto>> GetContentSyncCollectionsAsync();
     Task<List<CollectionScheduleDto>> GetAutoSyncCollectionsAsync();
-    Task<CollectionDetailsVM?> GetCollectionDetailsAsync(Guid id, Guid? profileId, bool hasAllAccess, List<Guid> allowedLibs, CollectionSortOrder? sortOverride = null);
+    Task<CollectionDetailsVM?> GetCollectionDetailsAsync(Guid id, Guid? profileId, MediaAccessFilter access, CollectionSortOrder? sortOverride = null);
     Task<Guid> CreateCollectionAsync(CreateCollectionRequest request);
     Task AddMediaToCollectionAsync(Guid collectionId, Guid mediaItemId);
-    Task<IEnumerable<CollectionSummaryVM>> GetLibraryCollectionsAsync(Guid libraryId, bool hasAllAccess, List<Guid> allowedLibs, bool includeHidden = false);
-    Task<IEnumerable<CollectionSummaryVM>> GetAllCollectionsAsync(bool hasAllAccess, List<Guid> allowedLibs);
-    Task<IEnumerable<CollectionSummaryVM>> GetGlobalCollectionsAsync(bool hasAllAccess, List<Guid> allowedLibs, bool includeHidden = false);
+    Task<IEnumerable<CollectionSummaryVM>> GetLibraryCollectionsAsync(Guid libraryId, MediaAccessFilter access, bool includeHidden = false);
+    Task<IEnumerable<CollectionSummaryVM>> GetAllCollectionsAsync(MediaAccessFilter access);
+    Task<IEnumerable<CollectionSummaryVM>> GetGlobalCollectionsAsync(MediaAccessFilter access, bool includeHidden = false);
     Task UpdateCollectionAsync(Guid id, UpdateCollectionRequest request);
     Task SetArtworkAsync(Guid id, ArtworkKind kind, string? url);
     Task<bool> SetHiddenAsync(Guid id, bool hidden);
@@ -54,10 +55,11 @@ public class CollectionManager : ICollectionManager
         return await _repository.GetAutoSyncCollectionsAsync();
     }
 
-    public async Task<CollectionDetailsVM?> GetCollectionDetailsAsync(Guid id, Guid? profileId, bool hasAllAccess, List<Guid> allowedLibs, CollectionSortOrder? sortOverride = null)
+    public async Task<CollectionDetailsVM?> GetCollectionDetailsAsync(Guid id, Guid? profileId, MediaAccessFilter access, CollectionSortOrder? sortOverride = null)
     {
-        var collection = await _repository.GetDetailsAsync(id, profileId, hasAllAccess, allowedLibs);
+        var collection = await _repository.GetDetailsAsync(id, profileId, access);
         if (collection == null) return null;
+        if (access.IsRestricted() && collection.Items.Count == 0) return null;
 
         var effectiveSort = sortOverride ?? collection.DefaultSort;
 
@@ -245,12 +247,12 @@ public class CollectionManager : ICollectionManager
         _taskQueueManager.QueueReevaluateCollectionOrder(collectionId);
     }
 
-    public async Task<IEnumerable<CollectionSummaryVM>> GetLibraryCollectionsAsync(Guid libraryId, bool hasAllAccess, List<Guid> allowedLibs, bool includeHidden = false)
+    public async Task<IEnumerable<CollectionSummaryVM>> GetLibraryCollectionsAsync(Guid libraryId, MediaAccessFilter access, bool includeHidden = false)
     {
         var minimum = await _repository.GetLibraryMinimumCollectionSizeAsync(libraryId);
         var today = await _calendar.TodayAsync();
 
-        var collections = (await _repository.GetAllProjectedAsync(CollectionSummaryVM.LibraryProjection(libraryId), libraryId, false, hasAllAccess, allowedLibs)).ToList();
+        var collections = (await _repository.GetAllProjectedAsync(CollectionSummaryVM.LibraryProjectionFor(libraryId, access), libraryId, false, access.HasAllLibraryAccess, access.AllowedLibraryIds)).ToList();
         foreach (var collection in collections)
         {
             collection.HiddenReason = CollectionVisibility.HiddenReason(collection.SystemGenerated, collection.LibraryItemCount, minimum, InSeason(collection, today), collection.Hidden);
@@ -259,19 +261,20 @@ public class CollectionManager : ICollectionManager
         return InListOrder(collections.Where(c => includeHidden || c.HiddenReason == null));
     }
 
-    public async Task<IEnumerable<CollectionSummaryVM>> GetAllCollectionsAsync(bool hasAllAccess, List<Guid> allowedLibs)
+    public async Task<IEnumerable<CollectionSummaryVM>> GetAllCollectionsAsync(MediaAccessFilter access)
     {
-        var collections = await _repository.GetAllProjectedAsync(CollectionSummaryVM.StandardProjection, null, false, hasAllAccess, allowedLibs);
-        return InListOrder(collections);
+        var collections = await _repository.GetAllProjectedAsync(CollectionSummaryVM.StandardProjectionFor(access), null, false, access.HasAllLibraryAccess, access.AllowedLibraryIds);
+        return InListOrder(collections.Where(c => !access.IsRestricted() || c.ItemCount > 0));
     }
 
-    public async Task<IEnumerable<CollectionSummaryVM>> GetGlobalCollectionsAsync(bool hasAllAccess, List<Guid> allowedLibs, bool includeHidden = false)
+    public async Task<IEnumerable<CollectionSummaryVM>> GetGlobalCollectionsAsync(MediaAccessFilter access, bool includeHidden = false)
     {
         var today = await _calendar.TodayAsync();
-        var collections = (await _repository.GetAllProjectedAsync(CollectionSummaryVM.StandardProjection, null, true, hasAllAccess, allowedLibs)).ToList();
+        var collections = (await _repository.GetAllProjectedAsync(CollectionSummaryVM.StandardProjectionFor(access), null, true, access.HasAllLibraryAccess, access.AllowedLibraryIds)).ToList();
         foreach (var collection in collections)
         {
             collection.HiddenReason = collection.Hidden ? CollectionHiddenReason.Hidden
+                : access.IsRestricted() && collection.ItemCount == 0 ? CollectionHiddenReason.Empty
                 : InSeason(collection, today) ? null
                 : CollectionHiddenReason.OutOfSeason;
         }

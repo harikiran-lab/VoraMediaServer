@@ -17,6 +17,7 @@ public interface IPlaylistRepository
     Task<Guid?> CopyPlaylistAsync(Guid sourceId, Guid viewerProfileId, PlaylistAccessFilter access);
     Task<Guid> CreatePlaylistAsync(Playlist playlist);
     Task<HashSet<Guid>> GetExistingMediaIdsAsync(IReadOnlyCollection<Guid> mediaIds);
+    Task<bool> IsVisibleAsync(Guid mediaItemId, PlaylistAccessFilter access);
 
     Task<bool> IsPlaylistOwnerAsync(Guid playlistId, Guid profileId);
     Task<int> GetMaxItemOrderAsync(Guid playlistId);

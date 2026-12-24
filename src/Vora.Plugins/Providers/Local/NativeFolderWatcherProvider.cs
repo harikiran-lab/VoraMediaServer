@@ -52,7 +52,7 @@ public class NativeFolderWatcherProvider : IFolderWatcherProvider, IDisposable
             };
 
             watcher.Created += async (s, e) => await SafeInvokeAsync(onFileAdded, e.FullPath, "Created");
-            watcher.Renamed += async (s, e) => await SafeInvokeAsync(onFileAdded, e.FullPath, "Renamed");
+            watcher.Renamed += async (s, e) => await OnRenamedAsync(onFileAdded, onFileDeleted, e.OldFullPath, e.FullPath);
             watcher.Deleted += async (s, e) => await SafeInvokeAsync(onFileDeleted, e.FullPath, "Deleted");
             watcher.Changed += (s, e) =>
             {
@@ -100,6 +100,12 @@ public class NativeFolderWatcherProvider : IFolderWatcherProvider, IDisposable
                 _catchingUp.TryRemove(libraryId, out _);
             }
         });
+    }
+
+    internal async Task OnRenamedAsync(Func<string, Task> onFileAdded, Func<string, Task> onFileDeleted, string oldPath, string newPath)
+    {
+        await SafeInvokeAsync(onFileAdded, newPath, "Renamed");
+        await SafeInvokeAsync(onFileDeleted, oldPath, "Renamed");
     }
 
     private async Task SafeInvokeAsync(Func<string, Task> handler, string path, string changeType)

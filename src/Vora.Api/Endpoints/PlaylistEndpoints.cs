@@ -5,6 +5,7 @@ using Vora.Api.Extensions;
 using Vora.Application.Playlists;
 using Vora.Application.Playlists.ViewModels;
 using Vora.Application.Artwork;
+using Vora.Application.Media;
 
 namespace Vora.Api.Endpoints;
 
@@ -33,6 +34,7 @@ public static class PlaylistEndpoints
             .WithName("CreatePlaylist")
             .Produces<CreatePlaylistResponse>(StatusCodes.Status200OK);
         group.MapPost("/{id:guid}/items/{mediaId:guid}", AddItemAsync)
+            .RequireOpenableMedia("mediaId")
             .WithName("AddPlaylistItem")
             .Produces(StatusCodes.Status204NoContent)
             .Produces(StatusCodes.Status404NotFound);
@@ -119,10 +121,13 @@ public static class PlaylistEndpoints
     private static async Task<IResult> GetPlaylistsContainingAsync(Guid mediaId, ClaimsPrincipal user, IPlaylistManager manager) =>
         Results.Ok(await manager.GetPlaylistsContainingItemAsync(RequireProfileId(user), mediaId));
 
-    private static async Task<IResult> CreatePlaylistAsync([FromBody] CreatePlaylistRequest req, ClaimsPrincipal user, IPlaylistManager manager)
+    private static async Task<IResult> CreatePlaylistAsync([FromBody] CreatePlaylistRequest req, ClaimsPrincipal user, IPlaylistManager manager, IMediaAccessGuard accessGuard)
     {
         var profileId = RequireProfileId(user);
-        var id = req.MediaItemIds is { Count: > 0 } items
+        var openable = req.MediaItemIds is { Count: > 0 } asked
+            ? await accessGuard.OpenableAsync(asked, user.GetMediaAccessFilter())
+            : [];
+        var id = req.MediaItemIds?.Where(openable.Contains).ToList() is { Count: > 0 } items
             ? await manager.CreatePlaylistWithItemsAsync(profileId, req.Name, req.Description, req.MediaType, items)
             : await manager.CreatePlaylistAsync(profileId, req.Name, req.Description, req.MediaType);
         return Results.Ok(new CreatePlaylistResponse { Id = id });
@@ -130,8 +135,8 @@ public static class PlaylistEndpoints
 
     private static async Task<IResult> AddItemAsync(Guid id, Guid mediaId, ClaimsPrincipal user, IPlaylistManager manager)
     {
-        await manager.AddToPlaylistAsync(id, RequireProfileId(user), mediaId);
-        return Results.NoContent();
+        var found = await manager.AddToPlaylistAsync(id, RequireProfileId(user), mediaId, user.GetPlaylistAccessFilter());
+        return found ? Results.NoContent() : Results.NotFound();
     }
 
     private static async Task<IResult> MarkAllUnplayedAsync(Guid id, ClaimsPrincipal user, IPlaylistManager manager)

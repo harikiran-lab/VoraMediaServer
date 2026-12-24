@@ -12,7 +12,7 @@ namespace Vora.Application.Media.Ai;
 
 public interface IAiPlaylistService
 {
-    Task<AiPlaylistsVM> GetForProfileAsync(Guid profileId);
+    Task<AiPlaylistsVM> GetForProfileAsync(Guid profileId, MusicAccessFilter access);
     Task<int> GenerateWeeklyForDueProfilesAsync(bool force, CancellationToken cancellationToken);
     Task<AiResult> CreateFromRequestAsync(Guid profileId, string prompt, int? songs, MusicAccessFilter access, CancellationToken cancellationToken);
     Task<AiResult> RegenerateRequestAsync(Guid profileId, Guid mixId, string? prompt, int? songs, MusicAccessFilter access, CancellationToken cancellationToken);
@@ -84,7 +84,7 @@ public class AiPlaylistService : IAiPlaylistService
 
     // ---------- Reading ----------
 
-    public async Task<AiPlaylistsVM> GetForProfileAsync(Guid profileId)
+    public async Task<AiPlaylistsVM> GetForProfileAsync(Guid profileId, MusicAccessFilter access)
     {
         var profile = await _users.GetProfileByIdAsync(profileId);
         if (profile == null || !profile.AiMusicPlaylistsEnabled || !await IsServerEnabledAsync())
@@ -99,11 +99,12 @@ public class AiPlaylistService : IAiPlaylistService
         // playlists off means no one can Blend with you, including ones made
         // before.
         var partners = (await _repository.GetBlendPartnersAsync(profileId)).ToDictionary(p => p.ProfileId);
-        var art = await GetCoverArtAsync(mixes);
+        var art = await MixReach.ArtAsync(_repository, mixes, access);
         var blends = mixes
             .Where(m => m.Kind == GeneratedMixKind.Blend && m.PartnerProfileId is Guid pid && partners.ContainsKey(pid))
             .OrderByDescending(m => m.GeneratedAt)
-            .Select(m => Map(m, m.PartnerProfileId is Guid pid ? partners[pid].Name : null, art))
+            .Select(m => Map(m, m.PartnerProfileId is Guid pid ? partners[pid].Name : null, art, access))
+            .OfType<AiPlaylistVM>()
             .ToList();
 
         return new AiPlaylistsVM
@@ -111,10 +112,10 @@ public class AiPlaylistService : IAiPlaylistService
             Enabled = true,
             RequestsEnabled = server.EnableAiPlaylistRequests,
             Weekly = mixes.Where(m => m.Kind is GeneratedMixKind.AiPlaylist or GeneratedMixKind.Bridge)
-                .OrderBy(m => m.Kind).ThenBy(m => m.Slot).Select(m => Map(m, null, art)).ToList(),
+                .OrderBy(m => m.Kind).ThenBy(m => m.Slot).Select(m => Map(m, null, art, access)).OfType<AiPlaylistVM>().ToList(),
             Blends = blends,
             Requests = mixes.Where(m => m.Kind == GeneratedMixKind.Requested)
-                .OrderByDescending(m => m.GeneratedAt).Select(m => Map(m, null, art)).ToList(),
+                .OrderByDescending(m => m.GeneratedAt).Select(m => Map(m, null, art, access)).OfType<AiPlaylistVM>().ToList(),
         };
     }
 
@@ -409,19 +410,6 @@ public class AiPlaylistService : IAiPlaylistService
             pick.Tracks.Count, pick.PerArtist);
     }
 
-    private async Task<Dictionary<Guid, AiTrackCandidate>> GetCoverArtAsync(IEnumerable<GeneratedMix> mixes)
-    {
-        var trackIds = mixes
-            .Where(m => MixCoverArt.UsesMosaic(m.Kind))
-            .SelectMany(m => m.TrackOrder.Take(MixCoverArt.TracksSampled))
-            .Distinct()
-            .ToList();
-        if (trackIds.Count == 0) return new Dictionary<Guid, AiTrackCandidate>();
-
-        var rows = await _repository.GetTrackArtAsync(trackIds);
-        return rows.ToDictionary(r => r.TrackId);
-    }
-
     // A Bridge: equal steps along the straight line from one sound to the other,
     // the nearest unused song at each, so the playlist moves gradually.
     private async Task<List<AiTrackCandidate>> WalkAsync(float[] from, float[] to, MusicAccessFilter access, HashSet<Guid> used)
@@ -687,21 +675,22 @@ public class AiPlaylistService : IAiPlaylistService
         GeneratedAt = DateTime.UtcNow
     };
 
-    private static AiPlaylistVM Map(GeneratedMix m, string? partnerName, IReadOnlyDictionary<Guid, AiTrackCandidate> art) => new()
-    {
-        Id = m.Id,
-        Kind = m.Kind.ToString(),
-        Name = m.Name,
-        Description = m.Description,
-        Prompt = m.Prompt,
-        PartnerName = partnerName,
-        ArtworkUrl = m.ArtworkUrl,
-        ArtworkUrls = MixCoverArt.UsesMosaic(m.Kind)
-            ? MixCoverArt.Pick(m.TrackOrder.Take(MixCoverArt.TracksSampled).Where(art.ContainsKey).Select(id => art[id]))
-            : new List<string>(),
-        TrackCount = m.TrackOrder.Count,
-        GeneratedAt = m.GeneratedAt
-    };
+    private static AiPlaylistVM? Map(GeneratedMix m, string? partnerName, IReadOnlyDictionary<Guid, AiTrackCandidate> art, MusicAccessFilter access) =>
+        MixReach.For(m, art, access) is { } reach
+            ? new AiPlaylistVM
+            {
+                Id = m.Id,
+                Kind = m.Kind.ToString(),
+                Name = m.Name,
+                Description = m.Description,
+                Prompt = m.Prompt,
+                PartnerName = partnerName,
+                ArtworkUrl = reach.ArtworkUrl,
+                ArtworkUrls = reach.ArtworkUrls,
+                TrackCount = reach.TrackOrder.Count,
+                GeneratedAt = m.GeneratedAt
+            }
+            : null;
 }
 
 public sealed record AiPick(List<AiTrackCandidate> Tracks, int PerArtist, int Copies = 0);

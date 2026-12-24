@@ -31,7 +31,8 @@ public interface IRequestManager
     Task DeleteRequestAsync(Guid id);
     Task ResolveRequestAsync(string externalId, string type, Guid? mediaItemId = null);
     Task<int> ReconcileOpenRequestsAsync(CancellationToken cancellationToken = default);
-    Task<RequestStatus?> GetRequestStatusAsync(string externalId, string type);
+    Task<RequestStatus?> GetRequestStatusAsync(string externalId, string type, MediaViewer? viewer = null);
+    Task<bool> CanRequestAsync(Guid accountId);
 }
 
 public class RequestManager : IRequestManager
@@ -384,9 +385,24 @@ public class RequestManager : IRequestManager
         return false;
     }
 
-    public async Task<RequestStatus?> GetRequestStatusAsync(string externalId, string type)
+    public async Task<RequestStatus?> GetRequestStatusAsync(string externalId, string type, MediaViewer? viewer = null)
     {
+        viewer ??= MediaViewer.Everyone;
+        if (!viewer.CanRequest) return null;
+
         var request = await _requestRepo.GetRequestAsync(externalId, type);
-        return request?.Status;
+        if (request?.Status != RequestStatus.Available || !viewer.Access.IsRestricted()) return request?.Status;
+
+        var reachable = await _mediaRepo.GetExistingExternalIdsAsync([externalId], type, viewer.Access);
+        return reachable.Count > 0 ? request.Status : null;
+    }
+
+    public async Task<bool> CanRequestAsync(Guid accountId)
+    {
+        var user = await _userRepo.GetUserByIdAsync(accountId);
+        if (user == null || !user.CanRequestMedia) return false;
+
+        var policy = await _approval.ForAccountAsync(user);
+        return policy.Mode != RequestApprovalMode.Disabled;
     }
 }

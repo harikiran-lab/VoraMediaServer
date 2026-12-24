@@ -1,6 +1,9 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+using Vora.Api.Extensions;
 using Vora.Application.Ai;
 using Vora.Application.Ai.ViewModels;
+using Vora.Application.Iptv;
 using Vora.Application.Plugins;
 using Vora.Application.Plugins.ViewModels;
 using Vora.Application.Settings;
@@ -131,9 +134,22 @@ public static class SettingsEndpoints
     private static async Task<IResult> ListAiModelsAsync([FromBody] Dictionary<string, string> settings, IAiConnectionTester tester, CancellationToken cancellationToken) =>
         Results.Ok(await tester.ListModelsAsync(settings, cancellationToken));
 
-    private static async Task<IResult> GetFeatureFlagsAsync(ISystemSettingsManager manager)
+    private static async Task<IResult> GetFeatureFlagsAsync(ClaimsPrincipal user, ISystemSettingsManager manager, IIptvManager iptv)
     {
         var flags = await manager.GetFeatureFlagsAsync();
+        if ((flags.LiveTv || flags.InternetRadio) && !user.IsAdmin() && user.GetAccountId() is Guid accountId)
+        {
+            var (tv, radio) = await iptv.GetViewerSourceAvailabilityAsync(accountId, user.GetProfileId());
+            flags.LiveTv &= tv;
+            flags.InternetRadio &= radio;
+        }
+
+        if (!user.IsAdmin())
+        {
+            flags.Discover &= user.CanUseDiscover();
+            flags.ReleaseCalendar &= user.CanUseReleaseCalendar();
+        }
+
         return Results.Ok(flags);
     }
 

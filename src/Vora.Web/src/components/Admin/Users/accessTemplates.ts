@@ -3,7 +3,7 @@ import type { LibrarySummary } from '../../../api/Media/libraryService';
 import type { UserVM } from '../../../api/Users/userService';
 
 // What a new account gets when no template applies: every library and channel list,
-// nothing else. The server builds the same in AuthManager.BuildUser.
+// Discover and the release calendar, nothing else. The server builds the same in AuthManager.BuildUser.
 export const NEW_ACCOUNT_GRANT: AccessGrant = {
     hasAllLibraryAccess: true,
     allowedLibraryIds: [],
@@ -16,6 +16,8 @@ export const NEW_ACCOUNT_GRANT: AccessGrant = {
     dvrStorageQuotaBytes: 0,
     canTimeshiftIptv: false,
     canAddCustomPodcastFeeds: false,
+    canUseDiscover: true,
+    canUseReleaseCalendar: true,
 };
 
 export function grantOf(source: AccessGrant): AccessGrant {
@@ -31,6 +33,8 @@ export function grantOf(source: AccessGrant): AccessGrant {
         dvrStorageQuotaBytes: source.dvrStorageQuotaBytes,
         canTimeshiftIptv: source.canTimeshiftIptv,
         canAddCustomPodcastFeeds: source.canAddCustomPodcastFeeds,
+        canUseDiscover: source.canUseDiscover,
+        canUseReleaseCalendar: source.canUseReleaseCalendar,
     };
 }
 

@@ -14,6 +14,7 @@ public class ExchangeProfileTokenRequest
 public class ExchangeProfileTokenResponse
 {
     public required string Token { get; set; }
+    public bool IsAdmin { get; set; }
 }
 
 public class GenerateInviteCodeResponse

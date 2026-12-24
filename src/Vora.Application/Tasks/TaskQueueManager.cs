@@ -51,8 +51,8 @@ public interface ITaskQueueManager
     void QueueRefreshAllActorMetadata();
     void QueueResolveTvdbIds();
     void QueueMergeDuplicateShows();
-    void QueueRemoveOrphanedMedia(string filePath);
-    void QueueRemoveMissingMediaUnder(string folderPath);
+    void QueueRemoveOrphanedMedia(string filePath, Guid? libraryId = null);
+    void QueueRemoveMissingMediaUnder(string folderPath, Guid? libraryId = null);
     void QueueCollectionChronologySync(Guid collectionId, string title, bool force = false);
     void QueueCollectionContentSync(Guid collectionId, string title);
     void QueueGeneratePosterOverlays(Guid mediaItemId);
@@ -277,6 +277,9 @@ public class TaskQueueManager : ITaskQueueManager
             var analyzerManager = sp.GetRequiredService<IMediaAnalyzerManager>();
             var overlayManager = sp.GetRequiredService<IPosterOverlayManager>();
 
+            var itemLibraryId = libraryId ?? await sp.GetRequiredService<IMediaRepository>().GetProjectedAsync(mediaItemId, m => (Guid?)m.LibraryId);
+            if (itemLibraryId.HasValue) await sp.GetRequiredService<IDeletedExtrasManager>().RemoveDeletedExtrasAsync(itemLibraryId.Value, mediaItemId, ct);
+
             await mediaManager.TriggerTargetedScanAsync(mediaItemId, ct);
             await analyzerManager.TriggerMediaItemFileAnalysisAsync(mediaItemId, mediaItemName, ct);
 
@@ -287,7 +290,6 @@ public class TaskQueueManager : ITaskQueueManager
 
             await overlayManager.GenerateOverlaysForMediaAsync(mediaItemId, ct);
 
-            var itemLibraryId = libraryId ?? await sp.GetRequiredService<IMediaRepository>().GetProjectedAsync(mediaItemId, m => (Guid?)m.LibraryId);
             if (itemLibraryId.HasValue) await QueueAdditionThumbnailsIfWantedAsync(sp, itemLibraryId.Value, null);
         },
         mediaItemName == null ? MediaLabel(mediaItemId, "Scan Media Item: {0}") : null,
@@ -607,22 +609,30 @@ public class TaskQueueManager : ITaskQueueManager
         }, recipe: TaskRecipe.Of(nameof(QueueMergeDuplicateShows)));
     }
 
-    public void QueueRemoveOrphanedMedia(string filePath)
+    public void QueueRemoveOrphanedMedia(string filePath, Guid? libraryId = null)
     {
         Enqueue($"Auto-Cleanup: {Path.GetFileName(filePath)}", async (ct, sp) =>
         {
             var mediaRepo = sp.GetRequiredService<IMediaRepository>();
-            await mediaRepo.MarkMediaMissingByFilePathAsync(filePath);
-        }, recipe: TaskRecipe.Of(nameof(QueueRemoveOrphanedMedia), new { filePath }));
+            if (await mediaRepo.MarkMediaMissingByFilePathAsync(filePath) is Guid title)
+            {
+                await sp.GetRequiredService<IClientNotifier>().NotifyMediaItemUpdatedAsync(title);
+            }
+        }, resourceKey: libraryId is Guid library ? LibraryKey(library) : null, libraryId: libraryId, recipe: TaskRecipe.Of(nameof(QueueRemoveOrphanedMedia), new { filePath, libraryId }));
     }
 
-    public void QueueRemoveMissingMediaUnder(string folderPath)
+    public void QueueRemoveMissingMediaUnder(string folderPath, Guid? libraryId = null)
     {
         Enqueue($"Auto-Cleanup: {Path.GetFileName(folderPath.TrimEnd('/', '\\'))}", async (ct, sp) =>
         {
             var mediaRepo = sp.GetRequiredService<IMediaRepository>();
-            await mediaRepo.MarkMediaMissingUnderPathAsync(folderPath);
-        }, recipe: TaskRecipe.Of(nameof(QueueRemoveMissingMediaUnder), new { folderPath }));
+            var missing = await mediaRepo.MarkMediaMissingUnderPathAsync(folderPath);
+            var notifier = sp.GetRequiredService<IClientNotifier>();
+            foreach (var title in missing.TitlesWithRemovedExtras)
+            {
+                await notifier.NotifyMediaItemUpdatedAsync(title);
+            }
+        }, resourceKey: libraryId is Guid library ? LibraryKey(library) : null, libraryId: libraryId, recipe: TaskRecipe.Of(nameof(QueueRemoveMissingMediaUnder), new { folderPath, libraryId }));
     }
 
     public void QueueCollectionChronologySync(Guid collectionId, string title, bool force = false)
@@ -1347,7 +1357,7 @@ public class TaskQueueManager : ITaskQueueManager
         }, dedupeKey: "video-thumbnails:split-sheets", recipe: TaskRecipe.Of(nameof(QueueSplitVideoThumbnailSheets)));
     }
 
-    private static async Task RunFullLibraryWorkflowAsync(IServiceProvider sp, Guid libraryId, string? libraryName, bool forceOverride, DateTime? since, CancellationToken ct = default)
+    internal static async Task RunFullLibraryWorkflowAsync(IServiceProvider sp, Guid libraryId, string? libraryName, bool forceOverride, DateTime? since, CancellationToken ct = default)
     {
         var metadataManager = sp.GetRequiredService<IMetadataManager>();
         var libraryManager = sp.GetRequiredService<ILibraryManager>();
@@ -1373,6 +1383,8 @@ public class TaskQueueManager : ITaskQueueManager
         ct.ThrowIfCancellationRequested();
         progress.Report("Scanning & loading…");
         await libraryManager.ReportUnreachableFoldersAsync(libraryId, ct);
+        await sp.GetRequiredService<IDeletedExtrasManager>().RemoveDeletedExtrasAsync(libraryId, cancellationToken: ct);
+        await sp.GetRequiredService<IMediaRepository>().RestoreTrashedTitlesWithFilesAsync(libraryId);
 
         var libraryVm = await libraryManager.GetLibraryByIdAsync(libraryId);
         var libraryType = libraryVm?.Type switch

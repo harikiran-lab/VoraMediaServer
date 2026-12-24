@@ -81,8 +81,9 @@ public static class LibraryEndpoints
         return Results.Ok(libraries);
     }
 
-    private static async Task<IResult> GetLibraryAsync(Guid id, ILibraryManager manager)
+    private static async Task<IResult> GetLibraryAsync(Guid id, ClaimsPrincipal user, ILibraryManager manager)
     {
+        if (!user.HasAllLibraryAccess() && !user.GetAllowedLibraryIds().Contains(id)) return Results.NotFound();
         var library = await manager.GetLibraryByIdAsync(id);
         return library == null ? Results.NotFound() : Results.Ok(library);
     }

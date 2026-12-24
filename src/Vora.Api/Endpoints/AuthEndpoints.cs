@@ -234,7 +234,7 @@ public static class AuthEndpoints
         var result = await manager.GenerateProfileTokenAsync(callerAccountId.Value, profileId, request?.Pin);
         if (result.Token != null)
         {
-            return Results.Ok(new ExchangeProfileTokenResponse { Token = result.Token });
+            return Results.Ok(new ExchangeProfileTokenResponse { Token = result.Token, IsAdmin = result.IsServerAdmin });
         }
 
         if (result.PinRequired)

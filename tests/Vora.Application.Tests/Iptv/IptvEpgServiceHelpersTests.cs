@@ -186,6 +186,22 @@ public class IptvEpgServiceHelpersTests
     }
 
     [Fact]
+    public void An_empty_allowlist_leaves_tv_ratings_unrestricted()
+    {
+        var guide = new Dictionary<string, List<IptvProgramDto>>
+        {
+            ["ch1"] = new()
+            {
+                MakeProgram("p1", "ch1", DateTime.UtcNow, rating: "TV-MA", title: "Mature Show", description: "adult content"),
+                MakeProgram("p2", "ch1", DateTime.UtcNow.AddHours(1), rating: "NR", title: "Unrated", description: "no rating")
+            }
+        };
+
+        IptvEpgService.ApplyParentalControls(guide, [], blockUnratedContent: false)["ch1"].Select(p => p.Title).Should().Equal("Mature Show", "Unrated");
+        IptvEpgService.ApplyParentalControls(guide, [], blockUnratedContent: true)["ch1"].Select(p => p.Title).Should().Equal("Mature Show", "Restricted Content");
+    }
+
+    [Fact]
     public void ApplyParentalControls_redacts_unrated_when_blockUnratedContent_is_true()
     {
         var guide = new Dictionary<string, List<IptvProgramDto>>

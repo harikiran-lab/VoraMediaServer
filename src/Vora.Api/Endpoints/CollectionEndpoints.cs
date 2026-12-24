@@ -72,13 +72,13 @@ public static class CollectionEndpoints
 
     private static async Task<IResult> GetAllCollectionsAsync(ClaimsPrincipal user, ICollectionManager manager)
     {
-        var collections = await manager.GetAllCollectionsAsync(user.HasAllLibraryAccess(), user.GetAllowedLibraryIds());
+        var collections = await manager.GetAllCollectionsAsync(user.GetMediaAccessFilter());
         return Results.Ok(collections);
     }
 
     private static async Task<IResult> GetGlobalCollectionsAsync([FromQuery] bool? includeHidden, ClaimsPrincipal user, ICollectionManager manager)
     {
-        var collections = await manager.GetGlobalCollectionsAsync(user.HasAllLibraryAccess(), user.GetAllowedLibraryIds(), includeHidden == true && user.IsAdmin());
+        var collections = await manager.GetGlobalCollectionsAsync(user.GetMediaAccessFilter(), includeHidden == true && user.IsAdmin());
         return Results.Ok(collections);
     }
 
@@ -90,13 +90,13 @@ public static class CollectionEndpoints
 
     private static async Task<IResult> GetLibraryCollectionsAsync(Guid libraryId, [FromQuery] bool? includeHidden, ClaimsPrincipal user, ICollectionManager manager)
     {
-        var collections = await manager.GetLibraryCollectionsAsync(libraryId, user.HasAllLibraryAccess(), user.GetAllowedLibraryIds(), includeHidden == true && user.IsAdmin());
+        var collections = await manager.GetLibraryCollectionsAsync(libraryId, user.GetMediaAccessFilter(), includeHidden == true && user.IsAdmin());
         return Results.Ok(collections);
     }
 
     private static async Task<IResult> GetCollectionAsync(Guid id, [FromQuery] CollectionSortOrder? sort, ClaimsPrincipal user, ICollectionManager manager)
     {
-        var collection = await manager.GetCollectionDetailsAsync(id, user.GetProfileId(), user.HasAllLibraryAccess(), user.GetAllowedLibraryIds(), sort);
+        var collection = await manager.GetCollectionDetailsAsync(id, user.GetProfileId(), user.GetMediaAccessFilter(), sort);
         return collection != null ? Results.Ok(collection) : Results.NotFound();
     }
 

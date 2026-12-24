@@ -1,4 +1,5 @@
-﻿using System.Linq.Expressions;
+﻿using Vora.Application.Media;
+using System.Linq.Expressions;
 using Vora.Application.Collections.Dtos;
 using Vora.Application.Collections.ViewModels;
 using Vora.Domain.Entities.Collections;
@@ -57,7 +58,7 @@ public interface ICollectionRepository
     Task DeleteCollectionArtworkAsync(Guid id);
     Task ReplaceProviderArtworkAsync(Guid collectionId, IEnumerable<CollectionArtwork> newArtwork);
 
-    Task<CollectionDetailsVM?> GetDetailsAsync(Guid id, Guid? profileId, bool hasAllAccess, List<Guid> allowedLibs);
+    Task<CollectionDetailsVM?> GetDetailsAsync(Guid id, Guid? profileId, MediaAccessFilter access);
 }
 
 public sealed record CollectionDescriptionTarget(Guid CollectionId, int TmdbId);

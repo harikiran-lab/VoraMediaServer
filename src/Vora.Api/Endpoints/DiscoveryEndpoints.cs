@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
 using Vora.Api.Extensions;
 using Vora.Application.Discovery;
 using Vora.Application.Discovery.Requests;
@@ -67,12 +68,13 @@ public static class DiscoveryEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> GetRowItemsAsync(string providerId, string rowId, [FromQuery] int page, IDiscoveryManager manager, CancellationToken cancellationToken)
+    private static async Task<IResult> GetRowItemsAsync(string providerId, string rowId, [FromQuery] int page, ClaimsPrincipal user, IDiscoveryManager manager, IRequestManager requests, CancellationToken cancellationToken)
     {
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Results.Ok(await manager.GetRowItemsAsync(providerId, rowId, page > 0 ? page : 1, cancellationToken));
+            var viewer = await user.GetMediaViewerAsync(requests);
+            return Results.Ok(await manager.GetRowItemsAsync(providerId, rowId, page > 0 ? page : 1, cancellationToken, viewer));
         }
         catch (KeyNotFoundException ex)
         {
@@ -88,28 +90,28 @@ public static class DiscoveryEndpoints
         }
     }
 
-    private static async Task<IResult> GetItemDetailsAsync(string providerId, string type, string externalId, IDiscoveryManager manager, CancellationToken cancellationToken)
+    private static async Task<IResult> GetItemDetailsAsync(string providerId, string type, string externalId, ClaimsPrincipal user, IDiscoveryManager manager, IRequestManager requests, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var details = await manager.GetItemDetailsAsync(providerId, externalId, type, cancellationToken);
+        var details = await manager.GetItemDetailsAsync(providerId, externalId, type, cancellationToken, await user.GetMediaViewerAsync(requests));
         return details != null ? Results.Ok(details) : Results.NotFound();
     }
 
-    private static async Task<IResult> GetActorAsync(string providerId, string externalId, IDiscoveryManager manager, CancellationToken cancellationToken)
+    private static async Task<IResult> GetActorAsync(string providerId, string externalId, ClaimsPrincipal user, IDiscoveryManager manager, IRequestManager requests, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var actor = await manager.GetActorDetailsAsync(providerId, externalId, cancellationToken);
+        var actor = await manager.GetActorDetailsAsync(providerId, externalId, cancellationToken, await user.GetMediaViewerAsync(requests));
         return actor != null ? Results.Ok(actor) : Results.NotFound();
     }
 
-    private static async Task<IResult> SearchAsync([FromQuery] string q, IDiscoveryManager manager, CancellationToken cancellationToken)
+    private static async Task<IResult> SearchAsync([FromQuery] string q, ClaimsPrincipal user, IDiscoveryManager manager, IRequestManager requests, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(q) || q.Length < 3)
         {
             return Results.Ok(new List<DiscoveryItemVM>());
         }
         cancellationToken.ThrowIfCancellationRequested();
-        return Results.Ok(await manager.SearchAsync(q, cancellationToken));
+        return Results.Ok(await manager.SearchAsync(q, cancellationToken, await user.GetMediaViewerAsync(requests)));
     }
 
     private static async Task<IResult> GetShowtimesAsync(

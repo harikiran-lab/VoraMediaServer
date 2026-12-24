@@ -77,7 +77,15 @@ public class ClientSettingsEndpointTests : IClassFixture<VoraApiTestFactory>, IA
 
     private async Task<Guid> CreateProfileThroughTheApiAsync(Guid accountId)
     {
-        using var owner = Client(accountId);
+        var main = new UserProfile { Name = "Parent", UserId = accountId, IsAdmin = true };
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<VoraDbContext>();
+            db.Add(main);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        using var owner = ProfileClient(accountId, main.Id);
         using var response = await owner.PostAsJsonAsync($"/api/users/{accountId}/profiles", new { name = "Created" }, TestContext.Current.CancellationToken);
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);

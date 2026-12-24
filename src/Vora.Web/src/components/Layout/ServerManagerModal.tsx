@@ -4,7 +4,7 @@ import { serverVault, type VoraServer } from '../../utils/serverVault';
 import { Modal } from '../Common/Modal';
 import { authService } from '../../api/Auth/authService';
 import { useDialog } from '../../dialogs';
-import { StorageKeys, decodeJwtPayload } from '../../utils/storageKeys';
+import { StorageKeys, decodeJwtPayload, isServerAdminToken } from '../../utils/storageKeys';
 
 import { type UserProfileVM } from '../../api/Users/profileService';
 import { type UserVM, userService } from '../../api/Users/userService';
@@ -219,13 +219,13 @@ export default function ServerManagerModal({
                 url: tempAccountData.url,
                 token: profileToken,
                 profileId: profileIdFromToken,
-                isAdmin: userAccount.isAdmin
+                isAdmin: isServerAdminToken(profileToken)
             });
 
             if (serverVault.getActiveServerId() === targetServerId) {
                 localStorage.setItem(StorageKeys.profileName, pName);
                 localStorage.setItem(StorageKeys.profileToken, profileToken);
-                localStorage.setItem(StorageKeys.isServerAdmin, userAccount.isAdmin ? 'true' : 'false');
+                localStorage.setItem(StorageKeys.isServerAdmin, isServerAdminToken(profileToken) ? 'true' : 'false');
             }
 
             setProfileNames(prev => ({ ...prev, [targetServerId]: pName }));

@@ -8,6 +8,7 @@ using Vora.Application.Sync.ViewModels;
 using Vora.Domain.Entities.Media;
 using Vora.Domain.Entities.Users;
 using Vora.Domain.Enums;
+using Vora.Infrastructure.Persistence.Extensions;
 
 namespace Vora.Infrastructure.Persistence.Repositories;
 
@@ -43,9 +44,34 @@ public class UserMediaStateRepository : IUserMediaStateRepository
             .FirstOrDefaultAsync();
     }
 
-    public async Task<UpNextResultVM> GetUpNextAsync(Guid mediaId, string? contextType, Guid? contextId, Guid? profileId)
+    private static readonly Expression<Func<MediaItem, UpNextItemVM>> AsUpNextMovie = m => new UpNextItemVM
+    {
+        Id = m.Id,
+        Title = m.Title,
+        Type = "Movie",
+        PosterUrl = m.PosterUrl,
+        BackgroundUrl = m.BackgroundUrl,
+        Overview = m.Overview
+    };
+
+    private static readonly Expression<Func<MediaItem, UpNextItemVM>> AsUpNextPlaylistItem = m => new UpNextItemVM
+    {
+        Id = m.Id,
+        Title = m.Title,
+        TvShowTitle = m is Episode ? ((Episode)m).Season.TvShow.Title : null,
+        SeasonNumber = m is Episode ? (int?)((Episode)m).Season.SeasonNumber : null,
+        EpisodeNumber = m is Episode ? (int?)((Episode)m).EpisodeNumber : null,
+        EndEpisodeNumber = m is Episode ? ((Episode)m).EndEpisodeNumber : null,
+        Type = m is Movie ? "Movie" : m is Episode ? "Episode" : "Unknown",
+        PosterUrl = m.PosterUrl,
+        BackgroundUrl = m.BackgroundUrl,
+        Overview = m.Overview
+    };
+
+    public async Task<UpNextResultVM> GetUpNextAsync(Guid mediaId, string? contextType, Guid? contextId, Guid? profileId, MediaAccessFilter access)
     {
         var result = new UpNextResultVM();
+        var openable = _context.MediaItems.ApplyAccessFilters(access).Select(m => m.Id);
 
         var currentMedia = await _context.MediaItems
             .AsNoTracking()
@@ -65,52 +91,32 @@ public class UserMediaStateRepository : IUserMediaStateRepository
 
         if (contextType == "playlist" && contextId.HasValue)
         {
-            var currentPlaylistItem = await _context.PlaylistItems
+            var playlistItems = _context.PlaylistItems
                 .AsNoTracking()
-                .Where(p => p.PlaylistId == contextId.Value && p.MediaItemId == mediaId)
+                .Where(p => p.PlaylistId == contextId.Value && (p.Playlist.IsShared || p.Playlist.ProfileId == profileId));
+
+            var currentPlaylistItem = await playlistItems
+                .Where(p => p.MediaItemId == mediaId)
                 .Select(p => (int?)p.Order)
                 .FirstOrDefaultAsync();
 
             if (currentPlaylistItem.HasValue)
             {
                 var currentOrder = currentPlaylistItem.Value;
+                var playable = playlistItems.Where(p => openable.Contains(p.MediaItemId));
 
-                result.NextItem = await _context.PlaylistItems
-                    .AsNoTracking()
-                    .Where(p => p.PlaylistId == contextId.Value && p.Order > currentOrder && p.MediaItem.MissingSince == null)
+                result.NextItem = await playable
+                    .Where(p => p.Order > currentOrder)
                     .OrderBy(p => p.Order)
-                    .Select(p => new UpNextItemVM
-                    {
-                        Id = p.MediaItem.Id,
-                        Title = p.MediaItem.Title,
-                        TvShowTitle = p.MediaItem is Episode ? ((Episode)p.MediaItem).Season.TvShow.Title : null,
-                        SeasonNumber = p.MediaItem is Episode ? (int?)((Episode)p.MediaItem).Season.SeasonNumber : null,
-                        EpisodeNumber = p.MediaItem is Episode ? (int?)((Episode)p.MediaItem).EpisodeNumber : null,
-                        EndEpisodeNumber = p.MediaItem is Episode ? ((Episode)p.MediaItem).EndEpisodeNumber : null,
-                        Type = p.MediaItem is Movie ? "Movie" : p.MediaItem is Episode ? "Episode" : "Unknown",
-                        PosterUrl = p.MediaItem.PosterUrl,
-                        BackgroundUrl = p.MediaItem.BackgroundUrl,
-                        Overview = p.MediaItem.Overview
-                    })
+                    .Select(p => p.MediaItem)
+                    .Select(AsUpNextPlaylistItem)
                     .FirstOrDefaultAsync();
 
-                result.PreviousItem = await _context.PlaylistItems
-                    .AsNoTracking()
-                    .Where(p => p.PlaylistId == contextId.Value && p.Order < currentOrder && p.MediaItem.MissingSince == null)
+                result.PreviousItem = await playable
+                    .Where(p => p.Order < currentOrder)
                     .OrderByDescending(p => p.Order)
-                    .Select(p => new UpNextItemVM
-                    {
-                        Id = p.MediaItem.Id,
-                        Title = p.MediaItem.Title,
-                        TvShowTitle = p.MediaItem is Episode ? ((Episode)p.MediaItem).Season.TvShow.Title : null,
-                        SeasonNumber = p.MediaItem is Episode ? (int?)((Episode)p.MediaItem).Season.SeasonNumber : null,
-                        EpisodeNumber = p.MediaItem is Episode ? (int?)((Episode)p.MediaItem).EpisodeNumber : null,
-                        EndEpisodeNumber = p.MediaItem is Episode ? ((Episode)p.MediaItem).EndEpisodeNumber : null,
-                        Type = p.MediaItem is Movie ? "Movie" : p.MediaItem is Episode ? "Episode" : "Unknown",
-                        PosterUrl = p.MediaItem.PosterUrl,
-                        BackgroundUrl = p.MediaItem.BackgroundUrl,
-                        Overview = p.MediaItem.Overview
-                    })
+                    .Select(p => p.MediaItem)
+                    .Select(AsUpNextPlaylistItem)
                     .FirstOrDefaultAsync();
             }
         }
@@ -125,62 +131,39 @@ public class UserMediaStateRepository : IUserMediaStateRepository
             if (seasonInfo != null)
             {
                 var inSpecials = EpisodeSequence.IsSpecial(seasonInfo.SeasonNumber);
-
-                result.NextItem = await _context.Set<Episode>()
+                var showEpisodes = _context.Set<Episode>()
                     .AsNoTracking()
-                    .Where(e => e.Season.TvShowId == seasonInfo.TvShowId && e.MissingSince == null &&
-                               ((e.Season.SeasonNumber == seasonInfo.SeasonNumber && e.EpisodeNumber > currentMedia.EpisodeNumber) ||
-                                 (!inSpecials && e.Season.SeasonNumber > seasonInfo.SeasonNumber)))
+                    .Where(e => e.Season.TvShowId == seasonInfo.TvShowId && openable.Contains(e.Id));
+
+                result.NextItem = await showEpisodes
+                    .Where(e => (e.Season.SeasonNumber == seasonInfo.SeasonNumber && e.EpisodeNumber > currentMedia.EpisodeNumber) ||
+                                (!inSpecials && e.Season.SeasonNumber > seasonInfo.SeasonNumber))
                     .OrderBy(e => e.Season.SeasonNumber).ThenBy(e => e.EpisodeNumber)
-                    .Select(e => new UpNextItemVM
-                    {
-                        Id = e.Id,
-                        Title = e.Title,
-                        TvShowTitle = e.Season.TvShow.Title,
-                        SeasonNumber = e.Season.SeasonNumber,
-                        EpisodeNumber = e.EpisodeNumber,
-                        EndEpisodeNumber = e.EndEpisodeNumber,
-                        Type = "Episode",
-                        PosterUrl = e.PosterUrl,
-                        BackgroundUrl = e.BackgroundUrl,
-                        Overview = e.Overview
-                    })
+                    .Select(AsUpNextItem)
                     .FirstOrDefaultAsync();
 
-                result.PreviousItem = await _context.Set<Episode>()
-                    .AsNoTracking()
-                    .Where(e => e.Season.TvShowId == seasonInfo.TvShowId &&
-                               ((e.Season.SeasonNumber == seasonInfo.SeasonNumber && e.EpisodeNumber < currentMedia.EpisodeNumber) ||
-                                 (e.Season.SeasonNumber < seasonInfo.SeasonNumber && e.Season.SeasonNumber != EpisodeSequence.SpecialsSeason)))
+                result.PreviousItem = await showEpisodes
+                    .Where(e => (e.Season.SeasonNumber == seasonInfo.SeasonNumber && e.EpisodeNumber < currentMedia.EpisodeNumber) ||
+                                (e.Season.SeasonNumber < seasonInfo.SeasonNumber && e.Season.SeasonNumber != EpisodeSequence.SpecialsSeason))
                     .OrderByDescending(e => e.Season.SeasonNumber).ThenByDescending(e => e.EpisodeNumber)
-                    .Select(e => new UpNextItemVM
-                    {
-                        Id = e.Id,
-                        Title = e.Title,
-                        TvShowTitle = e.Season.TvShow.Title,
-                        SeasonNumber = e.Season.SeasonNumber,
-                        EpisodeNumber = e.EpisodeNumber,
-                        EndEpisodeNumber = e.EndEpisodeNumber,
-                        Type = "Episode",
-                        PosterUrl = e.PosterUrl,
-                        BackgroundUrl = e.BackgroundUrl,
-                        Overview = e.Overview
-                    })
+                    .Select(AsUpNextItem)
                     .FirstOrDefaultAsync();
             }
         }
         else if (currentMedia.Type == "TvShow")
         {
-            var hasRegularEpisodes = await _context.Set<Episode>()
-                .AnyAsync(e => e.Season.TvShowId == mediaId && e.MissingSince == null && e.Season.SeasonNumber != EpisodeSequence.SpecialsSeason);
+            var showEpisodes = _context.Set<Episode>().Where(e => e.Season.TvShowId == mediaId && openable.Contains(e.Id));
+            var hasRegularEpisodes = await showEpisodes.AnyAsync(e => e.Season.SeasonNumber != EpisodeSequence.SpecialsSeason);
 
             result.NextItem = await FirstEpisodeToPlayAsync(
-                _context.Set<Episode>().Where(e => e.Season.TvShowId == mediaId && (!hasRegularEpisodes || e.Season.SeasonNumber != EpisodeSequence.SpecialsSeason)),
+                showEpisodes.Where(e => !hasRegularEpisodes || e.Season.SeasonNumber != EpisodeSequence.SpecialsSeason),
                 profileId);
         }
         else if (currentMedia.Type == "Season")
         {
-            result.NextItem = await FirstEpisodeToPlayAsync(_context.Set<Episode>().Where(e => e.SeasonId == mediaId), profileId);
+            result.NextItem = await FirstEpisodeToPlayAsync(
+                _context.Set<Episode>().Where(e => e.SeasonId == mediaId && openable.Contains(e.Id)),
+                profileId);
         }
 
         if (currentMedia.Type == "Movie")
@@ -189,19 +172,13 @@ public class UserMediaStateRepository : IUserMediaStateRepository
             {
                 var directorMovies = await _context.MediaCastMembers
                     .AsNoTracking()
-                    .Where(c => c.ActorId == currentMedia.DirectorId && (c.Roles & MediaCastRole.Director) != 0 && c.MediaItemId != mediaId && c.MediaItem is Movie)
+                    .Where(c => c.ActorId == currentMedia.DirectorId && (c.Roles & MediaCastRole.Director) != 0 && c.MediaItemId != mediaId
+                                && c.MediaItem is Movie && openable.Contains(c.MediaItemId))
                     .OrderByDescending(c => c.MediaItem.ReleaseDate.HasValue)
                     .ThenByDescending(c => c.MediaItem.ReleaseDate)
                     .ThenBy(c => c.MediaItemId)
-                    .Select(c => new UpNextItemVM
-                    {
-                        Id = c.MediaItem.Id,
-                        Title = c.MediaItem.Title,
-                        Type = "Movie",
-                        PosterUrl = c.MediaItem.PosterUrl,
-                        BackgroundUrl = c.MediaItem.BackgroundUrl,
-                        Overview = c.MediaItem.Overview
-                    })
+                    .Select(c => c.MediaItem)
+                    .Select(AsUpNextMovie)
                     .Take(10)
                     .ToListAsync();
 
@@ -213,18 +190,11 @@ public class UserMediaStateRepository : IUserMediaStateRepository
             {
                 var genreMovies = await _context.MediaItems
                     .AsNoTracking()
-                    .Where(m => m.Id != mediaId && m is Movie && m.Genres.Any(g => currentMedia.GenreIds.Contains(g.Id)))
+                    .Where(m => m.Id != mediaId && m is Movie && m.Genres.Any(g => currentMedia.GenreIds.Contains(g.Id)) && openable.Contains(m.Id))
                     .OrderByDescending(m => m.ReleaseDate.HasValue)
                     .ThenByDescending(m => m.ReleaseDate)
-                    .Select(m => new UpNextItemVM
-                    {
-                        Id = m.Id,
-                        Title = m.Title,
-                        Type = "Movie",
-                        PosterUrl = m.PosterUrl,
-                        BackgroundUrl = m.BackgroundUrl,
-                        Overview = m.Overview
-                    })
+                    .ThenBy(m => m.Id)
+                    .Select(AsUpNextMovie)
                     .Take(15)
                     .ToListAsync();
 
@@ -236,12 +206,39 @@ public class UserMediaStateRepository : IUserMediaStateRepository
         return result;
     }
 
-    public Task<List<ContinueWatchingVM>> GetContinueWatchingAsync(Guid profileId, int limit = 15) =>
+    public async Task<List<ContinueWatchingVM>> GetContinueWatchingAsync(Guid profileId, MediaAccessFilter access, int limit = 15)
+    {
+        if (!access.IsRestricted())
+        {
+            return await ContinueWatchingRowAsync(profileId, limit, null);
+        }
+
+        var watched = _context.UserMediaStates.Where(s => s.ProfileId == profileId).Select(s => s.MediaItemId);
+        var watchedShows = _context.Set<Episode>().Where(e => watched.Contains(e.Id)).Select(e => e.Season.TvShowId);
+        var reachable = await _context.MediaItems.AsNoTracking()
+            .ApplyAccessFilters(access)
+            .Where(m => watched.Contains(m.Id) || watchedShows.Contains(m.Id))
+            .Select(m => m.Id)
+            .ToArrayAsync();
+
+        var row = await ContinueWatchingRowAsync(profileId, limit, reachable);
+        var tileIds = row.Select(t => t.Id).ToList();
+        var openable = await _context.MediaItems.AsNoTracking()
+            .ApplyAccessFilters(access)
+            .Where(m => tileIds.Contains(m.Id))
+            .Select(m => m.Id)
+            .ToListAsync();
+        return row.Where(t => openable.Contains(t.Id)).ToList();
+    }
+
+    private Task<List<ContinueWatchingVM>> ContinueWatchingRowAsync(Guid profileId, int limit, Guid[]? reachable) =>
         _context.Database
             .SqlQueryRaw<ContinueWatchingVM>(
                 ContinueWatchingQuery.Sql,
                 new NpgsqlParameter("profileId", profileId),
-                new NpgsqlParameter("limit", limit))
+                new NpgsqlParameter("limit", limit),
+                new NpgsqlParameter("restricted", reachable != null),
+                new NpgsqlParameter("reachable", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Uuid) { Value = reachable ?? Array.Empty<Guid>() })
             .ToListAsync();
 
     public async Task SetMediaPlayedStateAsync(Guid mediaItemId, Guid profileId, bool isPlayed)

@@ -16,6 +16,7 @@ public interface IIptvManager
 {
     Task<List<IptvPlaylistVM>> GetAllPlaylistsAsync(IptvChannelKind? kind = null);
     Task<List<IptvPlaylistVM>> GetClientPlaylistsAsync(Guid userId, Guid? profileId = null);
+    Task<(bool Tv, bool Radio)> GetViewerSourceAvailabilityAsync(Guid userId, Guid? profileId);
     Task<IptvPlaylistVM> AddPlaylistAsync(IptvPlaylistSettingsDto settings);
     Task<IptvPlaylistVM> UpdatePlaylistAsync(Guid id, IptvPlaylistSettingsDto settings);
     Task<IptvConnectionTestVM> TestConnectionAsync(IptvPlaylistSettingsDto settings, Guid? existingId, CancellationToken cancellationToken = default);
@@ -375,6 +376,22 @@ public class IptvManager : IIptvManager
         SyncedAt = syncedAt,
         LastError = lastError
     };
+
+    public async Task<(bool Tv, bool Radio)> GetViewerSourceAvailabilityAsync(Guid userId, Guid? profileId)
+    {
+        var user = await _userManager.GetUserAccountAsync(userId);
+        if (user is null) return (false, false);
+
+        var profile = profileId is { } id && id != userId ? user.Profiles.FirstOrDefault(p => p.Id == id) : null;
+        if (profileId is { } picked && picked != userId && profile is null) return (false, false);
+
+        var allowed = (await _repository.GetAllPlaylistsAsync())
+            .Where(p => IptvPlaylistAccess.Allows(user, profile, p.Id))
+            .Select(p => p.Id)
+            .ToList();
+
+        return await _repository.GetSourceAvailabilityAsync(allowed);
+    }
 
     public async Task<List<IptvPlaylistVM>> GetClientPlaylistsAsync(Guid userId, Guid? profileId = null)
     {

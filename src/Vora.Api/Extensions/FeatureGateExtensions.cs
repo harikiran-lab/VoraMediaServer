@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -50,9 +51,16 @@ public class RequireFeatureFilter : IEndpointFilter
             _ => true
         };
 
-        if (!enabled) return Results.StatusCode(StatusCodes.Status403Forbidden);
+        if (!enabled || !AccountAllows(context.HttpContext.User)) return Results.StatusCode(StatusCodes.Status403Forbidden);
         return await next(context);
     }
+
+    private bool AccountAllows(ClaimsPrincipal user) => _feature switch
+    {
+        FeatureGate.Discover => user.CanUseDiscover(),
+        FeatureGate.ReleaseCalendar => user.CanUseReleaseCalendar(),
+        _ => true
+    };
 }
 
 public static class FeatureGateExtensions

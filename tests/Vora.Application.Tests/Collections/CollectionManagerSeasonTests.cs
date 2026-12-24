@@ -1,3 +1,4 @@
+using Vora.Application.Media;
 using System.Linq.Expressions;
 using Vora.Application.Analysis;
 using Vora.Application.Collections;
@@ -49,7 +50,7 @@ public class CollectionManagerSeasonTests
         LibraryHolds(Halloween(), Marvel());
         Today(2031, 10, 31);
 
-        var shown = await Manager().GetLibraryCollectionsAsync(_library, true, new List<Guid>());
+        var shown = await Manager().GetLibraryCollectionsAsync(_library, MediaAccessFilter.Everything);
 
         shown.Select(c => c.Title).Should().BeEquivalentTo("Halloween", "Marvel");
     }
@@ -60,7 +61,7 @@ public class CollectionManagerSeasonTests
         LibraryHolds(Halloween(), Marvel());
         Today(2026, 11, 1);
 
-        var shown = await Manager().GetLibraryCollectionsAsync(_library, true, new List<Guid>());
+        var shown = await Manager().GetLibraryCollectionsAsync(_library, MediaAccessFilter.Everything);
 
         shown.Select(c => c.Title).Should().Equal("Marvel");
     }
@@ -71,7 +72,7 @@ public class CollectionManagerSeasonTests
         LibraryHolds(Halloween(), Marvel());
         Today(2026, 11, 1);
 
-        var shown = (await Manager().GetLibraryCollectionsAsync(_library, true, new List<Guid>(), includeHidden: true)).ToList();
+        var shown = (await Manager().GetLibraryCollectionsAsync(_library, MediaAccessFilter.Everything, includeHidden: true)).ToList();
 
         shown.Single(c => c.Title == "Halloween").HiddenReason.Should().Be(CollectionHiddenReason.OutOfSeason);
         shown.Single(c => c.Title == "Marvel").HiddenReason.Should().BeNull();
@@ -83,9 +84,9 @@ public class CollectionManagerSeasonTests
         GlobalHolds(Halloween(), Marvel());
         Today(2026, 3, 1);
 
-        (await Manager().GetGlobalCollectionsAsync(true, new List<Guid>())).Select(c => c.Title).Should().Equal("Marvel");
+        (await Manager().GetGlobalCollectionsAsync(MediaAccessFilter.Everything)).Select(c => c.Title).Should().Equal("Marvel");
 
-        var forAdmin = (await Manager().GetGlobalCollectionsAsync(true, new List<Guid>(), includeHidden: true)).ToList();
+        var forAdmin = (await Manager().GetGlobalCollectionsAsync(MediaAccessFilter.Everything, includeHidden: true)).ToList();
         forAdmin.Single(c => c.Title == "Halloween").HiddenReason.Should().Be(CollectionHiddenReason.OutOfSeason);
     }
 }

@@ -116,6 +116,8 @@ function AccessTab({ user, libraries, iptvPlaylists, templates, serverApprovalMo
                 <AccessRow label="Requests" value={requestsRow(user, serverApprovalMode)} />
                 <AccessRow label="AI recommendations" value={user.enableAiRecommendations ? 'Yes' : 'No'} />
                 <AccessRow label="Own podcast feeds" value={user.canAddCustomPodcastFeeds ? 'Yes' : 'No'} />
+                <AccessRow label="Discover" value={user.isAdmin || user.canUseDiscover ? 'Yes' : 'No'} />
+                <AccessRow label="Release calendar" value={user.isAdmin || user.canUseReleaseCalendar ? 'Yes' : 'No'} />
             </dl>
             <p className="text-xs text-[var(--vora-text-muted)]">A profile can be limited further, by ratings or a schedule, from that profile's own settings.</p>
             <button type="button" onClick={onEditAccess} className="vora-button-primary">Edit access</button>

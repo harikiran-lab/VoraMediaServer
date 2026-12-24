@@ -170,7 +170,7 @@ public sealed class MediaWebhookProcessorTests : IDisposable
 
         await Process(LibraryType.Movie, "MovieFileDelete", Removed("/movies/Film (2020)/Film.mkv"));
 
-        _queue.Received(1).QueueRemoveOrphanedMedia(Path.Combine(folder, "Film.mkv"));
+        _queue.Received(1).QueueRemoveOrphanedMedia(Path.Combine(folder, "Film.mkv"), _movieLibrary);
         OnlyDelivery().Ok.Should().BeTrue();
         OnlyDelivery().Outcome.Should().Contain("Media Trash");
     }
@@ -182,7 +182,7 @@ public sealed class MediaWebhookProcessorTests : IDisposable
 
         await Process(LibraryType.Movie, "MovieFileDelete", Removed("/movies/Film (2020)/Film.mkv"));
 
-        _queue.DidNotReceiveWithAnyArgs().QueueRemoveOrphanedMedia(default!);
+        _queue.DidNotReceiveWithAnyArgs().QueueRemoveOrphanedMedia(default!, default);
         OnlyDelivery().Outcome.Should().Contain("still on disk");
     }
 
@@ -194,7 +194,7 @@ public sealed class MediaWebhookProcessorTests : IDisposable
 
         await Process(LibraryType.Movie, "MovieFileDelete", Removed(Path.Combine(_movies, "Film (2020)", "Film.mkv")));
 
-        _queue.DidNotReceiveWithAnyArgs().QueueRemoveOrphanedMedia(default!);
+        _queue.DidNotReceiveWithAnyArgs().QueueRemoveOrphanedMedia(default!, default);
         OnlyDelivery().Ok.Should().BeFalse();
         OnlyDelivery().Outcome.Should().Contain("cannot be reached");
     }
@@ -209,7 +209,7 @@ public sealed class MediaWebhookProcessorTests : IDisposable
             Added("/movies/Film (2020)/Film.2160p.mkv"), Removed("/movies/Film (2020)/Film.1080p.mkv"));
 
         _queue.Received(1).QueueScanNewFile(_movieLibrary, added);
-        _queue.Received(1).QueueRemoveOrphanedMedia(Path.Combine(_movies, "Film (2020)", "Film.1080p.mkv"));
+        _queue.Received(1).QueueRemoveOrphanedMedia(Path.Combine(_movies, "Film (2020)", "Film.1080p.mkv"), _movieLibrary);
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public sealed class MediaWebhookProcessorTests : IDisposable
 
         await Process(LibraryType.TvShow, "SeriesDelete", Folder("/tv/Show"));
 
-        _queue.Received(1).QueueRemoveMissingMediaUnder(Path.Combine(_tv, "Show"));
+        _queue.Received(1).QueueRemoveMissingMediaUnder(Path.Combine(_tv, "Show"), _tvLibrary);
         OnlyDelivery().Ok.Should().BeTrue();
     }
 
@@ -229,7 +229,7 @@ public sealed class MediaWebhookProcessorTests : IDisposable
     {
         await Process(LibraryType.TvShow, "SeriesDelete", Folder(_tv));
 
-        _queue.DidNotReceiveWithAnyArgs().QueueRemoveMissingMediaUnder(default!);
+        _queue.DidNotReceiveWithAnyArgs().QueueRemoveMissingMediaUnder(default!, default);
         OnlyDelivery().Ok.Should().BeFalse();
         OnlyDelivery().Outcome.Should().Contain("whole library folder");
     }
@@ -243,7 +243,7 @@ public sealed class MediaWebhookProcessorTests : IDisposable
 
         await Process(LibraryType.TvShow, "SeriesDelete", Folder(series));
 
-        _queue.DidNotReceiveWithAnyArgs().QueueRemoveMissingMediaUnder(default!);
+        _queue.DidNotReceiveWithAnyArgs().QueueRemoveMissingMediaUnder(default!, default);
         OnlyDelivery().Ok.Should().BeFalse();
     }
 
@@ -258,8 +258,8 @@ public sealed class MediaWebhookProcessorTests : IDisposable
             Added("/movies/Film (2020)/Film.2160p.mkv"), Removed("/movies/Film (2020)/Film.1080p.mkv"), Folder("/movies/Film (2020)"));
 
         _queue.Received(1).QueueScanNewFile(_movieLibrary, added);
-        _queue.DidNotReceiveWithAnyArgs().QueueRemoveOrphanedMedia(default!);
-        _queue.DidNotReceiveWithAnyArgs().QueueRemoveMissingMediaUnder(default!);
+        _queue.DidNotReceiveWithAnyArgs().QueueRemoveOrphanedMedia(default!, default);
+        _queue.DidNotReceiveWithAnyArgs().QueueRemoveMissingMediaUnder(default!, default);
         _log.Recent(10).Count(d => d.Outcome.Contains("does not handle deletes")).Should().Be(2);
     }
 

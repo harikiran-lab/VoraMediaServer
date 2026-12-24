@@ -6,6 +6,7 @@ using Vora.Application.FileSystem;
 using Vora.Application.Media;
 using Vora.Application.Settings;
 using Vora.Domain.Enums;
+using Vora.Api.Extensions;
 
 namespace Vora.Api.Endpoints;
 
@@ -39,6 +40,7 @@ public static partial class ArtworkEndpoints
             .Produces<VoraPosterCatalogVM>(StatusCodes.Status200OK);
 
         authGroup.MapGet("/media/{id:guid}/artwork", GetMediaArtworkAsync)
+            .RequireOpenableMedia()
             .Produces<IEnumerable<MediaArtworkVM>>(StatusCodes.Status200OK);
         authGroup.MapPost("/media/{id:guid}/artwork/fetch", RefreshMediaArtworkAsync).RequireAuthorization("AdminOnly");
         authGroup.MapPost("/media/{id:guid}/artwork/upload", UploadMediaArtworkAsync).RequireAuthorization("AdminOnly").DisableAntiforgery()

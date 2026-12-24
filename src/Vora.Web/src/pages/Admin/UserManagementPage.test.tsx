@@ -83,6 +83,8 @@ const user = (id: string, displayName: string, overrides: Partial<UserVM> = {}):
     dvrStorageQuotaBytes: 0,
     canTimeshiftIptv: false,
     canAddCustomPodcastFeeds: false,
+    canUseDiscover: true,
+    canUseReleaseCalendar: true,
     hasPassword: true,
     signInProviders: [],
     isDisabled: false,
@@ -109,6 +111,8 @@ const template = (id: string, name: string, overrides: Partial<AccessTemplateVM>
     dvrStorageQuotaBytes: 0,
     canTimeshiftIptv: false,
     canAddCustomPodcastFeeds: false,
+    canUseDiscover: true,
+    canUseReleaseCalendar: true,
     ...overrides,
 });
 
@@ -362,6 +366,20 @@ describe('UserManagementPage', () => {
         await waitFor(() => expect(mocks.updateUserAccess).toHaveBeenCalledWith('u-sam', expect.objectContaining({ hasAllLibraryAccess: false, allowedLibraryIds: ['lib-movies'] }), undefined));
     });
 
+    it('takes Discover and the release calendar away from one account and saves both off', async () => {
+        renderPage('/admin/users/accounts');
+        fireEvent.click(await screen.findByRole('button', { name: 'Sam' }));
+        fireEvent.click(within(screen.getByRole('dialog', { name: 'Sam' })).getByRole('button', { name: 'Edit access' }));
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Discover' }));
+        expect(screen.getByRole('checkbox', { name: /Show Discover/ })).toBeChecked();
+        fireEvent.click(screen.getByRole('checkbox', { name: /Show Discover/ }));
+        fireEvent.click(screen.getByRole('checkbox', { name: /Show the release calendar/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Save access levels' }));
+
+        await waitFor(() => expect(mocks.updateUserAccess).toHaveBeenCalledWith('u-sam', expect.objectContaining({ canUseDiscover: false, canUseReleaseCalendar: false }), undefined));
+    });
+
     it('lists the templates with the default first marked', async () => {
         renderPage('/admin/users/templates');
 
@@ -397,7 +415,7 @@ describe('UserManagementPage', () => {
         fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Guests' } });
         fireEvent.click(screen.getByRole('button', { name: 'Create template' }));
 
-        await waitFor(() => expect(mocks.createTemplate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Guests', isDefault: false }), undefined));
+        await waitFor(() => expect(mocks.createTemplate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Guests', isDefault: false, canUseDiscover: true, canUseReleaseCalendar: true }), undefined));
     });
 
     it('deletes a template only after a warning that names what happens to its accounts', async () => {

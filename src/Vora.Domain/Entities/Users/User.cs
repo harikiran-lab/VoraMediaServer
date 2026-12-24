@@ -39,6 +39,9 @@ public class User
 
     public bool CanAddCustomPodcastFeeds { get; set; }
 
+    public bool CanUseDiscover { get; set; } = true;
+    public bool CanUseReleaseCalendar { get; set; } = true;
+
     public virtual ICollection<UserProfile> Profiles { get; set; } = new List<UserProfile>();
     public virtual ICollection<UserProviderConnection> ProviderConnections { get; set; } = new List<UserProviderConnection>();
     public virtual ICollection<UserExternalIdentity> ExternalIdentities { get; set; } = new List<UserExternalIdentity>();

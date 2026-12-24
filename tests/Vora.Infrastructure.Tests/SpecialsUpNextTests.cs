@@ -6,6 +6,7 @@ using Vora.Domain.Enums;
 using Vora.Infrastructure.Persistence;
 using Vora.Infrastructure.Persistence.Repositories;
 using Xunit;
+using Vora.Application.Media;
 
 namespace Vora.Infrastructure.Tests;
 
@@ -64,7 +65,7 @@ public class SpecialsUpNextTests
         await using var db = NewContext();
         var show = await SeedAsync(db, (0, 2), (1, 2));
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(show.TvShow.Id, null, null, _profile);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(show.TvShow.Id, null, null, _profile, MediaAccessFilter.Everything);
 
         result.NextItem!.Id.Should().Be(show[1, 1].Id);
     }
@@ -75,7 +76,7 @@ public class SpecialsUpNextTests
         await using var db = NewContext();
         var show = await SeedAsync(db, (0, 2));
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(show.TvShow.Id, null, null, _profile);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(show.TvShow.Id, null, null, _profile, MediaAccessFilter.Everything);
 
         result.NextItem!.Id.Should().Be(show[0, 1].Id);
     }
@@ -87,8 +88,8 @@ public class SpecialsUpNextTests
         var show = await SeedAsync(db, (0, 2), (1, 2));
         var repo = new UserMediaStateRepository(db);
 
-        (await repo.GetUpNextAsync(show[0, 1].Id, null, null, _profile)).NextItem!.Id.Should().Be(show[0, 2].Id);
-        (await repo.GetUpNextAsync(show[0, 2].Id, null, null, _profile)).NextItem.Should().BeNull();
+        (await repo.GetUpNextAsync(show[0, 1].Id, null, null, _profile, MediaAccessFilter.Everything)).NextItem!.Id.Should().Be(show[0, 2].Id);
+        (await repo.GetUpNextAsync(show[0, 2].Id, null, null, _profile, MediaAccessFilter.Everything)).NextItem.Should().BeNull();
     }
 
     [Fact]
@@ -97,7 +98,7 @@ public class SpecialsUpNextTests
         await using var db = NewContext();
         var show = await SeedAsync(db, (0, 2), (1, 2));
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(show[1, 1].Id, null, null, _profile);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(show[1, 1].Id, null, null, _profile, MediaAccessFilter.Everything);
 
         result.PreviousItem.Should().BeNull();
         result.NextItem!.Id.Should().Be(show[1, 2].Id);

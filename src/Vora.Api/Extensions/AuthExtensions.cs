@@ -94,6 +94,16 @@ public static class AuthExtensions
         BlockUnratedContent = user.BlockUnratedContent()
     };
 
+    public static MediaAccessFilter GetMediaAccessFilter(this ClaimsPrincipal user) => new()
+    {
+        HasAllLibraryAccess = user.HasAllLibraryAccess(),
+        AllowedLibraryIds = user.GetAllowedLibraryIds(),
+        AllowedMovieRatings = user.GetAllowedMovieRatings(),
+        AllowedTvRatings = user.GetAllowedTvRatings(),
+        AllowedMusicRatings = user.GetAllowedMusicRatings(),
+        BlockUnratedContent = user.BlockUnratedContent()
+    };
+
     public static PlaylistAccessFilter GetPlaylistAccessFilter(this ClaimsPrincipal user) => new()
     {
         HasAllLibraryAccess = user.HasAllLibraryAccess(),
@@ -123,6 +133,13 @@ public static class AuthExtensions
         var claim = user.FindFirst("canAddCustomPodcastFeeds");
         return claim != null && bool.TryParse(claim.Value, out var value) && value;
     }
+
+    public static bool CanUseDiscover(this ClaimsPrincipal user) => !DeniedBy(user, "canUseDiscover");
+
+    public static bool CanUseReleaseCalendar(this ClaimsPrincipal user) => !DeniedBy(user, "canUseReleaseCalendar");
+
+    private static bool DeniedBy(ClaimsPrincipal user, string claimType) =>
+        user.FindFirst(claimType) is { } claim && bool.TryParse(claim.Value, out var value) && !value;
 
     public static bool IsAdmin(this ClaimsPrincipal user)
     {

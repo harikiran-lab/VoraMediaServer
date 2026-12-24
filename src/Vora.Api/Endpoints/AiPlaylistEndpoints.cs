@@ -69,7 +69,7 @@ public static class AiPlaylistEndpoints
     {
         var profileId = user.GetProfileId();
         if (profileId == null) return Results.Forbid();
-        return Results.Ok(await service.GetForProfileAsync(profileId.Value));
+        return Results.Ok(await service.GetForProfileAsync(profileId.Value, user.GetMusicAccessFilter()));
     }
 
     private static async Task<IResult> MakeAsync([FromBody] MakeAiPlaylistRequest request, ClaimsPrincipal user, IAiPlaylistService service, CancellationToken ct)

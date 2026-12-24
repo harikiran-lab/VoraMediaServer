@@ -1,3 +1,4 @@
+using Vora.Application.Media;
 using Vora.Domain.Entities.Library;
 using Vora.Domain.Entities.Media;
 using Vora.Domain.Entities.SmartLists;
@@ -27,7 +28,7 @@ public class PostgresHiddenCollectionTests(PostgresDatabase database) : IClassFi
             new SmartList { Title = "Shown row " + tag, CollectionId = shown.Id });
         await db.SaveChangesAsync(cancellationToken);
 
-        var found = await new SearchRepository(db).SearchCollectionsAsync("Wick " + tag, 10, true, new List<Guid>(), new DateOnly(2026, 11, 14));
+        var found = await new SearchRepository(db).SearchCollectionsAsync("Wick " + tag, 10, MediaAccessFilter.Everything, new DateOnly(2026, 11, 14));
         found.Select(c => c.Title).Should().Equal($"Wick {tag} Universe");
 
         var rows = new SmartListRepository(db);

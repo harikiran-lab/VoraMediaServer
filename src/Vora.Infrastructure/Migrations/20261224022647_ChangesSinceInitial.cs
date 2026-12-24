@@ -791,11 +791,23 @@ END $$;");
 
             migrationBuilder.Sql(@"
 ALTER TABLE ""AuthRefreshTokens"" ADD COLUMN IF NOT EXISTS ""ReplacedById"" uuid;");
+
+            migrationBuilder.Sql(@"
+ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""CanUseDiscover"" boolean NOT NULL DEFAULT TRUE;
+ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""CanUseReleaseCalendar"" boolean NOT NULL DEFAULT TRUE;
+ALTER TABLE ""AccessTemplates"" ADD COLUMN IF NOT EXISTS ""CanUseDiscover"" boolean NOT NULL DEFAULT TRUE;
+ALTER TABLE ""AccessTemplates"" ADD COLUMN IF NOT EXISTS ""CanUseReleaseCalendar"" boolean NOT NULL DEFAULT TRUE;");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql(@"
+ALTER TABLE ""Users"" DROP COLUMN IF EXISTS ""CanUseDiscover"";
+ALTER TABLE ""Users"" DROP COLUMN IF EXISTS ""CanUseReleaseCalendar"";
+ALTER TABLE ""AccessTemplates"" DROP COLUMN IF EXISTS ""CanUseDiscover"";
+ALTER TABLE ""AccessTemplates"" DROP COLUMN IF EXISTS ""CanUseReleaseCalendar"";");
+
             migrationBuilder.Sql(@"
 ALTER TABLE ""AuthRefreshTokens"" DROP COLUMN IF EXISTS ""ReplacedById"";");
 

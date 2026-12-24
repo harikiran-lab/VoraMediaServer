@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Vora.Application.Media;
 using Vora.Domain.Entities.Media;
 
@@ -44,6 +45,42 @@ internal static class MusicAccessQuery
 
         return query.ApplyMusicRatings(access);
     }
+
+    public static IQueryable<Artist> InMusicLibraries(this IQueryable<Artist> query, MusicAccessFilter access)
+    {
+        if (access.HasAllLibraryAccess) return query;
+        var allowed = access.AllowedLibraryIds;
+        return query.Where(a => allowed.Contains(a.LibraryId));
+    }
+
+    public static IQueryable<Album> InMusicLibraries(this IQueryable<Album> query, MusicAccessFilter access)
+    {
+        if (access.HasAllLibraryAccess) return query;
+        var allowed = access.AllowedLibraryIds;
+        return query.Where(a => allowed.Contains(a.LibraryId));
+    }
+
+    public static IQueryable<Album> PlayableAlbums(this VoraDbContext context, MusicAccessFilter access)
+    {
+        var playableAlbumIds = context.Tracks.AsNoTracking().ApplyMusicRatings(access)
+            .Where(t => t.AlbumId != null)
+            .Select(t => t.AlbumId);
+        return context.Albums.AsNoTracking().InMusicLibraries(access).Where(a => playableAlbumIds.Contains(a.Id));
+    }
+
+    public static IQueryable<Artist> PlayableArtists(this VoraDbContext context, MusicAccessFilter access)
+    {
+        var playableArtistIds = context.Tracks.AsNoTracking().ApplyMusicRatings(access)
+            .Where(t => t.AlbumId != null)
+            .Join(context.Albums.AsNoTracking(), t => t.AlbumId, a => (Guid?)a.Id, (t, a) => a.ArtistId);
+        return context.Artists.AsNoTracking().InMusicLibraries(access).Where(a => playableArtistIds.Contains(a.Id));
+    }
+
+    public static IQueryable<Artist> ArtistsFor(this VoraDbContext context, MusicAccessFilter access) =>
+        access.IsRestricted ? context.PlayableArtists(access) : context.Artists.AsNoTracking();
+
+    public static IQueryable<Album> AlbumsFor(this VoraDbContext context, MusicAccessFilter access) =>
+        access.IsRestricted ? context.PlayableAlbums(access) : context.Albums.AsNoTracking();
 
     // Not an access rule: the tracks a rating provider still has to be asked
     // about. It lives here so every test of a track's rating is in one file.

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Vora.Application.Media;
 using Vora.Application.Sync.ViewModels;
 using Vora.Domain.Entities.Library;
 using Vora.Domain.Entities.Media;
@@ -85,7 +86,10 @@ public class PostgresContinueWatchingTests(PostgresDatabase database) : IClassFi
         public void Finish(VoraDbContext db, MediaItem item) => Watch(db, item, played: true);
 
         public Task<List<ContinueWatchingVM>> RowAsync(VoraDbContext db, int limit = 15) =>
-            new UserMediaStateRepository(db).GetContinueWatchingAsync(ProfileId, limit);
+            RowAsync(db, MediaAccessFilter.Everything, limit);
+
+        public Task<List<ContinueWatchingVM>> RowAsync(VoraDbContext db, MediaAccessFilter access, int limit = 15) =>
+            new UserMediaStateRepository(db).GetContinueWatchingAsync(ProfileId, access, limit);
     }
 
     private async Task<(Viewer Viewer, VoraDbContext Db)> ViewerAsync(UpNextOrder order)
@@ -458,6 +462,86 @@ public class PostgresContinueWatchingTests(PostgresDatabase database) : IClassFi
 
             actual.Select(Describe).Should().Equal(expected.Select(Describe), $"seed {seed}");
         }
+    }
+
+    [Fact]
+    public async Task A_viewer_without_the_library_gets_no_tile_from_it()
+    {
+        Assert.SkipUnless(PostgresDatabase.IsConfigured, PostgresDatabase.SkipReason);
+        var (viewer, db) = await ViewerAsync(UpNextOrder.WhereILeftOff);
+        await using var _ = db;
+        var seinfeld = viewer.AddShow(db, "Seinfeld", (1, 5));
+        var film = viewer.AddFilm(db, "Accepted");
+        viewer.Watch(db, seinfeld[1, 2], resume: 600);
+        viewer.Watch(db, film, resume: 900);
+        await SaveAsync(db);
+
+        var elsewhere = new MediaAccessFilter { HasAllLibraryAccess = false, AllowedLibraryIds = [Guid.NewGuid()] };
+        var here = new MediaAccessFilter { HasAllLibraryAccess = false, AllowedLibraryIds = [viewer.Library.Id] };
+
+        (await viewer.RowAsync(db, elsewhere)).Should().BeEmpty();
+        (await viewer.RowAsync(db, here)).Select(t => t.Id).Should().Equal(film.Id, seinfeld[1, 2].Id);
+    }
+
+    [Fact]
+    public async Task Titles_a_viewers_ratings_rule_out_leave_the_row()
+    {
+        Assert.SkipUnless(PostgresDatabase.IsConfigured, PostgresDatabase.SkipReason);
+        var (viewer, db) = await ViewerAsync(UpNextOrder.InOrder);
+        await using var _ = db;
+        var dexter = viewer.AddShow(db, "Dexter", (1, 4));
+        dexter.TvShow.ContentRating = "TV-MA";
+        var bluey = viewer.AddShow(db, "Bluey", (1, 4));
+        bluey.TvShow.ContentRating = "TV-Y";
+        var r = viewer.AddFilm(db, "Heat");
+        r.ContentRating = "R";
+        var pg = viewer.AddFilm(db, "Paddington");
+        pg.ContentRating = "PG";
+        var unrated = viewer.AddFilm(db, "Home Movie");
+        foreach (var item in new MediaItem[] { dexter[1, 1], bluey[1, 1], r, pg, unrated }) viewer.Watch(db, item, resume: 600);
+        await SaveAsync(db);
+
+        var child = new MediaAccessFilter { AllowedMovieRatings = ["G", "PG"], AllowedTvRatings = ["TV-Y", "TV-G"], BlockUnratedContent = true };
+
+        (await viewer.RowAsync(db, child)).Select(t => t.Id).Should().BeEquivalentTo([bluey[1, 1].Id, pg.Id]);
+    }
+
+    [Fact]
+    public async Task The_row_fills_to_its_limit_from_what_the_viewer_may_open()
+    {
+        Assert.SkipUnless(PostgresDatabase.IsConfigured, PostgresDatabase.SkipReason);
+        var (viewer, db) = await ViewerAsync(UpNextOrder.InOrder);
+        await using var _ = db;
+        var hidden = new MediaLibrary { Name = "Hidden " + Guid.NewGuid().ToString("N")[..8], Type = LibraryType.Movie, FolderPaths = new List<string> { "/hidden" } };
+        db.Add(hidden);
+        var open = viewer.AddFilm(db, "Open");
+        var blocked = new[] { "One", "Two", "Three" }.Select(title => new Movie { Title = title, LibraryId = hidden.Id }).ToList();
+        db.AddRange(blocked);
+        viewer.Watch(db, open, resume: 600);
+        foreach (var film in blocked) viewer.Watch(db, film, resume: 600);
+        await SaveAsync(db);
+
+        var access = new MediaAccessFilter { HasAllLibraryAccess = false, AllowedLibraryIds = [viewer.Library.Id] };
+
+        (await viewer.RowAsync(db, access, limit: 2)).Should().ContainSingle().Which.Id.Should().Be(open.Id);
+    }
+
+    [Fact]
+    public async Task An_episode_rated_beyond_the_viewer_leaves_the_row_though_its_show_is_allowed()
+    {
+        Assert.SkipUnless(PostgresDatabase.IsConfigured, PostgresDatabase.SkipReason);
+        var (viewer, db) = await ViewerAsync(UpNextOrder.InOrder);
+        await using var _ = db;
+        var show = viewer.AddShow(db, "Animaniacs", (1, 3));
+        show.TvShow.ContentRating = "TV-Y7";
+        show[1, 2].ContentRating = "TV-14";
+        viewer.Finish(db, show[1, 1]);
+        await SaveAsync(db);
+
+        var child = new MediaAccessFilter { AllowedTvRatings = ["TV-Y", "TV-Y7"] };
+
+        (await viewer.RowAsync(db)).Should().ContainSingle().Which.Id.Should().Be(show[1, 2].Id);
+        (await viewer.RowAsync(db, child)).Should().BeEmpty();
     }
 
     private static string Describe(ContinueWatchingVM t) =>

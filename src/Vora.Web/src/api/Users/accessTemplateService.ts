@@ -14,6 +14,8 @@ export interface AccessGrant {
     dvrStorageQuotaBytes: number;
     canTimeshiftIptv: boolean;
     canAddCustomPodcastFeeds: boolean;
+    canUseDiscover: boolean;
+    canUseReleaseCalendar: boolean;
 }
 
 export interface AccessTemplateVM extends AccessGrant {

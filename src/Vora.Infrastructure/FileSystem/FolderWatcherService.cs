@@ -245,7 +245,7 @@ public class FolderWatcherService : IFolderWatcherService
         if (LibraryFileFilter.IsExcluded(filePath, library.ExcludeFilters)) return;
 
         var taskQueue = scope.ServiceProvider.GetRequiredService<ITaskQueueManager>();
-        taskQueue.QueueRemoveOrphanedMedia(filePath);
+        taskQueue.QueueRemoveOrphanedMedia(filePath, libraryId);
     }
 
     private static void QueueSingleFileScan(ITaskQueueManager taskQueue, LibraryType type, Guid libraryId, string filePath)

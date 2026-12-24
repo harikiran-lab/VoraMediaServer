@@ -7,6 +7,8 @@ using Vora.Api.Extensions;
 using Vora.Application.Iptv;
 using Vora.Application.Iptv.ViewModels;
 using Vora.Application.Streaming;
+using Vora.Application.Settings;
+using Vora.Domain.Enums;
 
 namespace Vora.Api.Endpoints;
 
@@ -43,19 +45,31 @@ public static class IptvPassthroughEndpoints
         return routes;
     }
 
+    private static async Task<IReadOnlySet<IptvChannelKind>?> AllowedChannelKindsAsync(ClaimsPrincipal user, ISystemSettingsRepository settingsRepo)
+    {
+        if (user.IsAdmin()) return null;
+        var settings = await settingsRepo.GetSettingsAsync();
+        var kinds = new HashSet<IptvChannelKind>();
+        if (settings.EnableLiveTv) kinds.Add(IptvChannelKind.Tv);
+        if (settings.EnableInternetRadio) kinds.Add(IptvChannelKind.Radio);
+        return kinds;
+    }
+
     private static async Task<IResult> StartAsync(
         [FromBody] StartPassthroughRequestDto request,
         ClaimsPrincipal user,
         IIptvPassthroughService service,
+        ISystemSettingsRepository settingsRepo,
         HttpContext context)
     {
         var accountId = user.GetAccountId();
         if (accountId == null) return Results.Unauthorized();
+        var allowedKinds = await AllowedChannelKindsAsync(user, settingsRepo);
 
         try
         {
             var limits = HlsSegmentFormat.LiveLimits(new LiveVideoLimits(request.VideoCodecs, request.MaxH264Level, request.H264Profiles, request.MaxHeight), context.Request.ReadDeviceIdentity().DeviceType);
-            var result = await service.StartPassthroughAsync(request.ChannelId, accountId.Value, user.GetProfileId(), limits, context.Request.ReadDeviceId());
+            var result = await service.StartPassthroughAsync(request.ChannelId, accountId.Value, user.GetProfileId(), limits, context.Request.ReadDeviceId(), allowedKinds);
             return Results.Ok(new PassthroughStartVM { Url = result.Url, StreamType = result.StreamType, AudioFormat = result.AudioFormat });
         }
         catch (UnauthorizedAccessException)

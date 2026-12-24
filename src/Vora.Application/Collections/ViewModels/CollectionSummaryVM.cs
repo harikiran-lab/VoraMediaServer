@@ -1,5 +1,7 @@
 ﻿using System.Linq.Expressions;
 using System.Text.Json.Serialization;
+using Vora.Application.Libraries.ViewModels;
+using Vora.Application.Media;
 using Vora.Domain.Entities.Library;
 
 namespace Vora.Application.Collections.ViewModels;
@@ -26,6 +28,24 @@ public class CollectionSummaryVM
     // all, and the minimum-size rule, go by the items in that library.
     [JsonIgnore]
     public int LibraryItemCount { get; set; }
+
+    public static Expression<Func<Collection, CollectionSummaryVM>> StandardProjectionFor(MediaAccessFilter access)
+    {
+        if (!access.IsRestricted()) return StandardProjection;
+
+        var visible = MediaAccessRules.Visible(access);
+        return StandardProjection.Assign(vm => vm.ItemCount, c => c.Items.AsQueryable().Count(visible));
+    }
+
+    public static Expression<Func<Collection, CollectionSummaryVM>> LibraryProjectionFor(Guid libraryId, MediaAccessFilter access)
+    {
+        if (!access.IsRestricted()) return LibraryProjection(libraryId);
+
+        var visible = MediaAccessRules.Visible(access);
+        return LibraryProjection(libraryId)
+            .Assign(vm => vm.ItemCount, c => c.Items.AsQueryable().Count(visible))
+            .Assign(vm => vm.LibraryItemCount, c => c.Items.AsQueryable().Where(visible).Count(i => i.LibraryId == libraryId));
+    }
 
     public static Expression<Func<Collection, CollectionSummaryVM>> StandardProjection =>
         c => new CollectionSummaryVM

@@ -130,6 +130,30 @@ public class LiveTvSearchTests
     }
 
     [Fact]
+    public async Task A_profile_with_every_library_still_keeps_to_its_tv_ratings()
+    {
+        var playlist = Playlist("Main");
+        AddChannel(playlist, "horror", "Horror Channel", "13");
+        AddProgram("horror", "Midnight Slasher", Now.AddMinutes(-20), rating: "TV-MA");
+        _profile.HasAllLibraryAccess = true;
+        _profile.AllowedTvRatings = ["TV-PG"];
+
+        (await _search.SearchAsync("slasher", Viewer(), cancellationToken: TestContext.Current.CancellationToken)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_profile_limited_to_some_libraries_but_not_ratings_finds_rated_programmes()
+    {
+        var playlist = Playlist("Main");
+        AddChannel(playlist, "horror", "Horror Channel", "13");
+        AddProgram("horror", "Midnight Slasher", Now.AddMinutes(-20), rating: "TV-MA");
+        _profile.HasAllLibraryAccess = false;
+        _profile.AllowedTvRatings = [];
+
+        (await _search.SearchAsync("slasher", Viewer(), cancellationToken: TestContext.Current.CancellationToken)).Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task A_programme_already_set_to_record_says_so()
     {
         var playlist = Playlist("Main");

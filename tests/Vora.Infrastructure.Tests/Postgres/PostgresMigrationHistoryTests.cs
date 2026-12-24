@@ -2734,4 +2734,58 @@ public class PostgresMigrationHistoryTests(PostgresDatabase database) : IClassFi
         token.RevokedAt.Should().BeNull();
         token.DeviceId.Should().Be("tv");
     }
+
+    [Fact]
+    public async Task A_database_from_1_7_0_gives_every_account_and_template_discover_and_the_calendar()
+    {
+        Assert.SkipUnless(PostgresDatabase.IsConfigured, PostgresDatabase.SkipReason);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var legacy = new LegacyDatabase();
+        var userId = Guid.NewGuid();
+        var templateId = Guid.NewGuid();
+        await legacy.BuildRefreshReplacementStateAsync(async db =>
+        {
+            db.Users.Add(new User { Id = userId, Email = "sam@example.test", DisplayName = "Sam" });
+            db.AccessTemplates.Add(new AccessTemplate { Id = templateId, Name = "Guests" });
+            await db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
+
+        await using (var before = legacy.NewContext())
+        {
+            (await before.Database.GetPendingMigrationsAsync(cancellationToken)).Should().Equal(MigrationHistoryTests.ChangesSinceInitial);
+            (await ColumnsAsync(before, "Users", cancellationToken)).Should().NotContain("CanUseDiscover").And.NotContain("CanUseReleaseCalendar");
+            (await ColumnsAsync(before, "AccessTemplates", cancellationToken)).Should().NotContain("CanUseDiscover").And.NotContain("CanUseReleaseCalendar");
+        }
+
+        await legacy.MigrateAsync(cancellationToken);
+
+        await using var after = legacy.NewContext();
+        var user = await after.Users.AsNoTracking().SingleAsync(u => u.Id == userId, cancellationToken);
+        user.CanUseDiscover.Should().BeTrue();
+        user.CanUseReleaseCalendar.Should().BeTrue();
+        user.DisplayName.Should().Be("Sam");
+        var template = await after.AccessTemplates.AsNoTracking().SingleAsync(t => t.Id == templateId, cancellationToken);
+        template.CanUseDiscover.Should().BeTrue();
+        template.CanUseReleaseCalendar.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task An_account_saved_without_discover_keeps_it_off()
+    {
+        Assert.SkipUnless(PostgresDatabase.IsConfigured, PostgresDatabase.SkipReason);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var legacy = new LegacyDatabase();
+        await legacy.MigrateAsync(cancellationToken);
+        var userId = Guid.NewGuid();
+        await using (var db = legacy.NewContext())
+        {
+            db.Users.Add(new User { Id = userId, Email = "rev@example.test", DisplayName = "Reviewer", CanUseDiscover = false, CanUseReleaseCalendar = false });
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        await using var again = legacy.NewContext();
+        var user = await again.Users.AsNoTracking().SingleAsync(u => u.Id == userId, cancellationToken);
+        user.CanUseDiscover.Should().BeFalse();
+        user.CanUseReleaseCalendar.Should().BeFalse();
+    }
 }

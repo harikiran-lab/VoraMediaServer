@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { useFeatureFlags } from '../../../hooks/useFeatureFlags';
+import { useLivePermissions } from '../../../components/Player/useLivePermissions';
 import PageHeader from '../../../components/Client/Primitives/PageHeader';
 import Tabs from '../../../components/Client/Primitives/Tabs';
 import LiveTvGuide from './LiveTvGuide';
@@ -16,12 +18,14 @@ const readSavedTab = (): LiveTvTab => {
 
 export default function LiveTvHubPage() {
     const flags = useFeatureFlags();
+    const { serverId } = useParams<{ serverId?: string }>();
+    const { canRecord } = useLivePermissions(true, serverId);
 
     const visibleTabs = useMemo((): LiveTvTab[] => {
         const tabs: LiveTvTab[] = ['guide'];
-        if (flags.dvr) tabs.push('dvr');
+        if (flags.dvr && canRecord) tabs.push('dvr');
         return tabs;
-    }, [flags.dvr]);
+    }, [flags.dvr, canRecord]);
 
     const [savedTab, setActiveTab] = useState<LiveTvTab>(readSavedTab);
     const activeTab = visibleTabs.includes(savedTab) ? savedTab : visibleTabs[0];

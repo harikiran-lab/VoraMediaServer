@@ -47,7 +47,7 @@ public sealed class PassthroughAudioStream : IDisposable
 
 public interface IIptvPassthroughService
 {
-    Task<PassthroughStartResult> StartPassthroughAsync(Guid channelId, Guid userId, Guid? profileId, LiveVideoLimits? limits = null, string? deviceId = null);
+    Task<PassthroughStartResult> StartPassthroughAsync(Guid channelId, Guid userId, Guid? profileId, LiveVideoLimits? limits = null, string? deviceId = null, IReadOnlySet<IptvChannelKind>? allowedKinds = null);
     Task<PassthroughPlaylistResult?> GetRewrittenPlaylistAsync(string token);
     Task<HttpResponseMessage?> FetchSegmentAsync(string token, CancellationToken cancellationToken);
     Task<PassthroughAudioStream?> FetchAudioStreamAsync(string token, CancellationToken cancellationToken);
@@ -115,10 +115,15 @@ public class IptvPassthroughService : IIptvPassthroughService
 
     private sealed record StreamProbe(string Url, string Type, string? Format);
 
-    public async Task<PassthroughStartResult> StartPassthroughAsync(Guid channelId, Guid userId, Guid? profileId, LiveVideoLimits? limits = null, string? deviceId = null)
+    public async Task<PassthroughStartResult> StartPassthroughAsync(Guid channelId, Guid userId, Guid? profileId, LiveVideoLimits? limits = null, string? deviceId = null, IReadOnlySet<IptvChannelKind>? allowedKinds = null)
     {
         var channel = await _repository.GetChannelWithPlaylistAsync(channelId)
             ?? throw new InvalidOperationException("Channel not found.");
+
+        if (channel.IsHiddenByAdmin || allowedKinds?.Contains(channel.Kind) == false)
+        {
+            throw new UnauthorizedAccessException("This channel is not available.");
+        }
 
         if (!await IptvPlaylistAccess.AllowsAsync(_userManager, userId, profileId, channel.PlaylistId))
         {

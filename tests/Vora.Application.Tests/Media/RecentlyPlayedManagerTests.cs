@@ -34,7 +34,7 @@ public class RecentlyPlayedManagerTests
         _music.GetLikedTrackIdsAsync(_profileId, Arg.Any<IEnumerable<Guid>>()).Returns(new HashSet<Guid>());
         _mixes.GetMixesByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), _profileId)
             .Returns(call => _mixRows.Where(m => call.Arg<IReadOnlyCollection<Guid>>().Contains(m.Id)).ToList());
-        _ai.GetTrackArtAsync(Arg.Any<IReadOnlyCollection<Guid>>()).Returns(new List<AiTrackCandidate>());
+        _ai.GetTrackArtAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<MusicAccessFilter>()).Returns(new List<AiTrackCandidate>());
         _playlists.GetVisibleSummariesAsync(Arg.Any<IReadOnlyCollection<Guid>>(), _profileId, Arg.Any<PlaylistAccessFilter>())
             .Returns(call => _playlistRows.Where(p => call.Arg<IReadOnlyCollection<Guid>>().Contains(p.Id)).ToList());
     }
@@ -216,7 +216,7 @@ public class RecentlyPlayedManagerTests
         var request = Mix("Rainy Sunday", GeneratedMixKind.Requested, a.Id, b.Id);
         var daily = Mix("Daily Mix 1", GeneratedMixKind.DailyMix, a.Id, b.Id);
         daily.ArtworkUrl = "/daily.jpg";
-        _ai.GetTrackArtAsync(Arg.Any<IReadOnlyCollection<Guid>>()).Returns(new List<AiTrackCandidate>
+        _ai.GetTrackArtAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<MusicAccessFilter>()).Returns(new List<AiTrackCandidate>
         {
             new(a.Id, "artist a", "/a.jpg"),
             new(b.Id, "artist b", "/b.jpg"),

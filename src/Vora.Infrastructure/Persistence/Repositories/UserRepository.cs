@@ -106,6 +106,11 @@ public class UserRepository(VoraDbContext context) : IUserRepository
             .Select(p => p.SecurityStamp)
             .FirstOrDefaultAsync();
 
+    public Task<bool> IsServerAdminProfileAsync(Guid profileId) =>
+        context.UserProfiles
+            .AsNoTracking()
+            .AnyAsync(p => p.Id == profileId && p.IsAdmin && p.User.IsAdmin && p.User.DisabledAt == null);
+
     public Task<string?> GetAnyListenBrainzTokenAsync(CancellationToken cancellationToken) =>
         context.UserProfiles
             .AsNoTracking()

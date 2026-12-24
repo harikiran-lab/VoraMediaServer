@@ -1,3 +1,4 @@
+using Vora.Application.Media;
 using System.Linq.Expressions;
 using Vora.Application.Analysis;
 using Vora.Application.Collections;
@@ -30,7 +31,7 @@ public class CollectionManagerSortTests
             Items = new List<CollectionDetailsLibraryItemVM> { freshNew, ordered2, freshOld, ordered1 }
         };
 
-        repo.GetDetailsAsync(collectionId, Arg.Any<Guid?>(), Arg.Any<bool>(), Arg.Any<List<Guid>>())
+        repo.GetDetailsAsync(collectionId, Arg.Any<Guid?>(), Arg.Any<MediaAccessFilter>())
             .Returns(vm);
 
         // ordered1 -> 1, ordered2 -> 2; freshOld stored as 0 (just added, not yet ordered); freshNew absent entirely
@@ -41,7 +42,7 @@ public class CollectionManagerSortTests
             [freshOld.Id] = 0m
         });
 
-        var result = await manager.GetCollectionDetailsAsync(collectionId, null, true, new List<Guid>());
+        var result = await manager.GetCollectionDetailsAsync(collectionId, null, MediaAccessFilter.Everything);
 
         Assert.NotNull(result);
         var titles = result!.Items.Select(i => i.Title).ToList();
@@ -71,8 +72,8 @@ public class CollectionManagerSortTests
 
         var expected = new[] { "Halloween Season", "Aladdin Collection", "Die Hard Collection", "The Matrix Collection" };
 
-        Assert.Equal(expected, (await manager.GetGlobalCollectionsAsync(true, [])).Select(c => c.Title));
-        Assert.Equal(expected, (await manager.GetAllCollectionsAsync(true, [])).Select(c => c.Title));
-        Assert.Equal(expected, (await manager.GetLibraryCollectionsAsync(libraryId, true, [])).Select(c => c.Title));
+        Assert.Equal(expected, (await manager.GetGlobalCollectionsAsync(MediaAccessFilter.Everything)).Select(c => c.Title));
+        Assert.Equal(expected, (await manager.GetAllCollectionsAsync(MediaAccessFilter.Everything)).Select(c => c.Title));
+        Assert.Equal(expected, (await manager.GetLibraryCollectionsAsync(libraryId, MediaAccessFilter.Everything)).Select(c => c.Title));
     }
 }

@@ -3,6 +3,7 @@ using Vora.Application.Libraries;
 using Vora.Application.Media;
 using Vora.Application.Tasks;
 using Vora.Application.Thumbnails;
+using Vora.Api.Extensions;
 
 namespace Vora.Api.Endpoints;
 
@@ -21,7 +22,7 @@ public static class VideoThumbnailEndpoints
 {
     public static IEndpointRouteBuilder MapVideoThumbnailEndpoints(this IEndpointRouteBuilder routes)
     {
-        var clientGroup = routes.MapGroup("/api/media").WithTags("Video Thumbnails").RequireAuthorization();
+        var clientGroup = routes.MapGroup("/api/media").WithTags("Video Thumbnails").RequireAuthorization().RequireOpenableMedia();
 
         clientGroup.MapGet("/{id:guid}/thumbnails.vtt", ServeVttAsync)
             .Produces(StatusCodes.Status200OK, contentType: "text/vtt")

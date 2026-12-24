@@ -6,6 +6,7 @@ using Vora.Domain.Enums;
 using Vora.Infrastructure.Persistence;
 using Vora.Infrastructure.Persistence.Repositories;
 using Xunit;
+using Vora.Application.Media;
 
 namespace Vora.Infrastructure.Tests;
 
@@ -19,6 +20,7 @@ public class PlaylistUpNextTests
     private sealed class Fixture
     {
         public required Guid PlaylistId { get; init; }
+        public required Guid ProfileId { get; init; }
         public required List<Movie> Movies { get; init; }
     }
 
@@ -40,7 +42,7 @@ public class PlaylistUpNextTests
         }
 
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        return new Fixture { PlaylistId = playlist.Id, Movies = movies };
+        return new Fixture { PlaylistId = playlist.Id, ProfileId = playlist.ProfileId, Movies = movies };
     }
 
     [Fact]
@@ -49,7 +51,7 @@ public class PlaylistUpNextTests
         await using var db = NewContext();
         var fixture = await SeedAsync(db);
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(fixture.Movies[0].Id, "playlist", fixture.PlaylistId, null);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(fixture.Movies[0].Id, "playlist", fixture.PlaylistId, fixture.ProfileId, MediaAccessFilter.Everything);
 
         result.NextItem.Should().NotBeNull();
         result.NextItem!.Title.Should().Be("Movie 2");
@@ -62,7 +64,7 @@ public class PlaylistUpNextTests
         await using var db = NewContext();
         var fixture = await SeedAsync(db);
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(fixture.Movies[1].Id, "playlist", fixture.PlaylistId, null);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(fixture.Movies[1].Id, "playlist", fixture.PlaylistId, fixture.ProfileId, MediaAccessFilter.Everything);
 
         result.NextItem!.Title.Should().Be("Movie 3");
         result.PreviousItem!.Title.Should().Be("Movie 1");
@@ -74,7 +76,7 @@ public class PlaylistUpNextTests
         await using var db = NewContext();
         var fixture = await SeedAsync(db);
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(fixture.Movies[2].Id, "playlist", fixture.PlaylistId, null);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(fixture.Movies[2].Id, "playlist", fixture.PlaylistId, fixture.ProfileId, MediaAccessFilter.Everything);
 
         result.NextItem.Should().BeNull();
         result.PreviousItem!.Title.Should().Be("Movie 2");
@@ -86,7 +88,7 @@ public class PlaylistUpNextTests
         await using var db = NewContext();
         var fixture = await SeedAsync(db, itemCount: 1);
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(fixture.Movies[0].Id, "playlist", fixture.PlaylistId, null);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(fixture.Movies[0].Id, "playlist", fixture.PlaylistId, fixture.ProfileId, MediaAccessFilter.Everything);
 
         result.NextItem.Should().BeNull();
         result.PreviousItem.Should().BeNull();
@@ -100,7 +102,7 @@ public class PlaylistUpNextTests
         fixture.Movies[1].MissingSince = new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(fixture.Movies[0].Id, "playlist", fixture.PlaylistId, null);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(fixture.Movies[0].Id, "playlist", fixture.PlaylistId, fixture.ProfileId, MediaAccessFilter.Everything);
 
         result.NextItem!.Title.Should().Be("Movie 3");
     }
@@ -114,7 +116,7 @@ public class PlaylistUpNextTests
         db.Add(stranger);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(stranger.Id, "playlist", fixture.PlaylistId, null);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(stranger.Id, "playlist", fixture.PlaylistId, fixture.ProfileId, MediaAccessFilter.Everything);
 
         result.NextItem.Should().BeNull();
         result.PreviousItem.Should().BeNull();

@@ -40,8 +40,11 @@ public static class DvrEndpoints
         return group;
     }
 
-    private static async Task<IResult> GetSessionsAsync(Guid profileId, IIptvRepository repo)
+    private static async Task<IResult> GetSessionsAsync(Guid profileId, ClaimsPrincipal user, IIptvRepository repo)
     {
+        if (!user.IsAdmin() && user.GetProfileId() != profileId) return Results.Forbid();
+        if (!await LiveTvPermissions.CanRecordAsync(repo, profileId)) return Results.Ok(Array.Empty<IptvRecordingSessionVM>());
+
         var sessions = await repo.GetSessionsForProfileAsync(profileId);
 
         var viewModels = sessions.Select(IptvRecordingSessionVM.FromEntity);
@@ -124,8 +127,8 @@ public static class DvrEndpoints
     internal static bool CallerOwnsSession(ClaimsPrincipal user, IptvRecordingSession session)
     {
         if (user.IsAdmin()) return true;
-        var accountId = user.GetAccountId();
-        return accountId != null && session.Schedule?.UserId == accountId.Value;
+        var profileId = user.GetProfileId();
+        return profileId != null && session.Schedule?.ProfileId == profileId.Value;
     }
 
     private static async Task<bool> HasDvrQuotaCapacityAsync(Guid profileId, IIptvRepository repo)

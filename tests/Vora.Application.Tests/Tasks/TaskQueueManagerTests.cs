@@ -281,6 +281,25 @@ public class TaskQueueManagerTests
         keys["Auto-Ingest Library"].Should().Be(keys["Scan File"]);
     }
 
+    [Fact]
+    public async Task A_renamed_files_old_name_is_cleaned_up_only_after_its_new_name_is_scanned()
+    {
+        var libraryId = Guid.NewGuid();
+        _queue.QueueScanNewFile(libraryId, "/movies/Runner (2026)/Runner.mkv");
+        _queue.QueueRemoveOrphanedMedia("/movies/Runner (2026)/Runner-GROUP.mkv", libraryId);
+        _queue.QueueRemoveMissingMediaUnder("/movies/Gone (2020)", libraryId);
+
+        var keys = new List<string>();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        await foreach (var task in _queue.DequeueAsync(cts.Token))
+        {
+            keys.Add(task.ResourceKey);
+            if (keys.Count == 3) break;
+        }
+
+        keys.Distinct().Should().ContainSingle();
+    }
+
     private sealed record FileServices(ILibraryManager Libraries, IMediaRepository Media, IMediaAnalyzerManager Analyzer, IPosterOverlayManager Overlays, IVideoThumbnailManager Thumbnails, ILibraryRepository LibraryRepository);
 
     private static FileServices NewFileServices() => new(
@@ -297,6 +316,7 @@ public class TaskQueueManagerTests
             .AddSingleton(services.Libraries).AddSingleton(services.Media).AddSingleton(services.Analyzer)
             .AddSingleton(services.Overlays).AddSingleton(services.Thumbnails).AddSingleton(services.LibraryRepository)
             .AddSingleton<ITaskQueueManager>(_queue)
+            .AddSingleton(_notifier)
             .AddSingleton<Vora.Plugins.Interfaces.ITaskProgressReporter>(new Vora.Plugins.Interfaces.NullTaskProgressReporter())
             .BuildServiceProvider();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -305,6 +325,108 @@ public class TaskQueueManagerTests
             await task.WorkItem(cts.Token, provider);
             break;
         }
+    }
+
+    [Fact]
+    public async Task A_deleted_trailer_tells_clients_its_title_changed()
+    {
+        var libraryId = Guid.NewGuid();
+        var movieId = Guid.NewGuid();
+        const string path = "/movies/Heat (1995)/Heat (1995)-trailer.mp4";
+        var services = NewFileServices();
+        services.Media.MarkMediaMissingByFilePathAsync(path).Returns((Guid?)movieId);
+
+        _queue.QueueRemoveOrphanedMedia(path, libraryId);
+        await RunFirstQueuedTaskAsync(services);
+
+        await _notifier.Received(1).NotifyMediaItemUpdatedAsync(movieId);
+    }
+
+    [Fact]
+    public async Task A_deleted_film_tells_no_title_of_a_changed_extra()
+    {
+        const string path = "/movies/Heat (1995)/Heat (1995).mkv";
+        var services = NewFileServices();
+        services.Media.MarkMediaMissingByFilePathAsync(path).Returns((Guid?)null);
+
+        _queue.QueueRemoveOrphanedMedia(path, Guid.NewGuid());
+        await RunFirstQueuedTaskAsync(services);
+
+        await services.Media.Received(1).MarkMediaMissingByFilePathAsync(path);
+        await _notifier.DidNotReceive().NotifyMediaItemUpdatedAsync(Arg.Any<Guid>());
+    }
+
+    [Fact]
+    public async Task A_deleted_folder_tells_every_title_that_lost_an_extra()
+    {
+        var heat = Guid.NewGuid();
+        var ronin = Guid.NewGuid();
+        var services = NewFileServices();
+        services.Media.MarkMediaMissingUnderPathAsync("/movies/Extras").Returns(new MissingUnderPath(3, [heat, ronin]));
+
+        _queue.QueueRemoveMissingMediaUnder("/movies/Extras", Guid.NewGuid());
+        await RunFirstQueuedTaskAsync(services);
+
+        await _notifier.Received(1).NotifyMediaItemUpdatedAsync(heat);
+        await _notifier.Received(1).NotifyMediaItemUpdatedAsync(ronin);
+    }
+
+    [Fact]
+    public async Task A_full_scan_removes_deleted_extras_once_it_has_checked_the_librarys_folders()
+    {
+        var libraryId = Guid.NewGuid();
+        var libraries = Substitute.For<ILibraryManager>();
+        var extras = Substitute.For<IDeletedExtrasManager>();
+        var media = Substitute.For<IMediaRepository>();
+        using var provider = new ServiceCollection()
+            .AddSingleton(libraries).AddSingleton(extras).AddSingleton(media)
+            .AddSingleton(Substitute.For<Vora.Application.Metadata.IMetadataManager>())
+            .AddSingleton(Substitute.For<IMediaDedupeManager>())
+            .AddSingleton(Substitute.For<IMusicManager>())
+            .AddSingleton(Substitute.For<Vora.Application.Collections.ICollectionDescriptionService>())
+            .AddSingleton(Substitute.For<Vora.Application.Metadata.ITitleKeywordService>())
+            .AddSingleton(Substitute.For<ITaskQueueManager>())
+            .AddSingleton<Vora.Plugins.Interfaces.ITaskProgressReporter>(new Vora.Plugins.Interfaces.NullTaskProgressReporter())
+            .BuildServiceProvider();
+
+        await TaskQueueManager.RunFullLibraryWorkflowAsync(provider, libraryId, "Movies", forceOverride: false, since: null, TestContext.Current.CancellationToken);
+
+        Received.InOrder(() =>
+        {
+            _ = libraries.ReportUnreachableFoldersAsync(libraryId, Arg.Any<CancellationToken>());
+            _ = extras.RemoveDeletedExtrasAsync(libraryId, null, Arg.Any<CancellationToken>());
+            _ = libraries.GetLibraryByIdAsync(libraryId);
+        });
+    }
+
+    [Fact]
+    public async Task Scanning_one_title_removes_its_deleted_extras_first()
+    {
+        var libraryId = Guid.NewGuid();
+        var movieId = Guid.NewGuid();
+        var extras = Substitute.For<IDeletedExtrasManager>();
+        var mediaManager = Substitute.For<IMediaManager>();
+        var services = NewFileServices();
+        using var provider = new ServiceCollection()
+            .AddSingleton(extras).AddSingleton(mediaManager).AddSingleton(services.Media).AddSingleton(services.Analyzer)
+            .AddSingleton(services.Overlays).AddSingleton(services.Thumbnails).AddSingleton(services.LibraryRepository)
+            .AddSingleton(Substitute.For<Vora.Application.Metadata.IMetadataManager>())
+            .AddSingleton<ITaskQueueManager>(_queue)
+            .BuildServiceProvider();
+
+        _queue.QueueScanMediaItem(movieId, "Heat", libraryId: libraryId);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        await foreach (var task in _queue.DequeueAsync(cts.Token))
+        {
+            await task.WorkItem(cts.Token, provider);
+            break;
+        }
+
+        Received.InOrder(() =>
+        {
+            _ = extras.RemoveDeletedExtrasAsync(libraryId, movieId, Arg.Any<CancellationToken>());
+            _ = mediaManager.TriggerTargetedScanAsync(movieId, Arg.Any<CancellationToken>());
+        });
     }
 
     private Task RunScanNewFileAsync(Guid libraryId, string filePath, FileServices services)

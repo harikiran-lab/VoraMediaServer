@@ -20,7 +20,6 @@ public class MusicMoodTests
             _repository,
             Substitute.For<IUserRepository>(),
             Array.Empty<IMusicArtworkProvider>(),
-            Array.Empty<ILyricsProvider>(),
             MusicDataSourcesFixture.None(),
             Substitute.For<IClientNotifier>(),
             Options.Create(new StoragePathsOptions()),

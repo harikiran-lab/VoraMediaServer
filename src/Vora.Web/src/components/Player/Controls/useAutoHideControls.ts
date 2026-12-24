@@ -31,9 +31,11 @@ export function useAutoHideControls({
         };
 
         window.addEventListener('mousemove', handleActivity);
+        window.addEventListener('pointerdown', handleActivity, true);
         window.addEventListener('keydown', handleActivity);
         return () => {
             window.removeEventListener('mousemove', handleActivity);
+            window.removeEventListener('pointerdown', handleActivity, true);
             window.removeEventListener('keydown', handleActivity);
             window.clearTimeout(timeoutId);
         };

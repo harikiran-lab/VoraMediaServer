@@ -62,6 +62,11 @@ export const userService = {
         return response.data;
     },
 
+    getMyLiveTvPermissions: async (serverId?: string): Promise<{ canTimeshift: boolean; canRecord: boolean }> => {
+        const response = await apiClient.get<{ canTimeshift: boolean; canRecord: boolean }>('/users/profiles/me/live-tv-permissions', { serverId });
+        return response.data;
+    },
+
     updateAccount: async (userId: string, email: string, displayName: string, newPassword?: string, emailNotifyOnRequestAvailable?: boolean, serverId?: string): Promise<{ emailVerificationSent: boolean }> => {
         const response = await apiClient.put<{ emailVerificationSent: boolean }>(`/users/${userId}`, { email, displayName, newPassword, emailNotifyOnRequestAvailable }, { serverId });
         return response.data ?? { emailVerificationSent: false };

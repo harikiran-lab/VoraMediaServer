@@ -54,12 +54,26 @@ export default function NowPlayingFullscreen() {
     }, []);
     const coverArt = useCoverArt(currentMedia?.posterUrl, isFullscreen && synthOn && currentMedia?.playbackContextType === 'Music');
     const [queueOpen, setQueueOpen] = useState(false);
+    const queuePanelRef = useRef<HTMLElement | null>(null);
     const showPlayingSongInQueue = useCallback((panel: HTMLElement | null) => {
+        queuePanelRef.current = panel;
         const playing = panel?.querySelector<HTMLElement>('[aria-current="true"]');
         if (!playing) return;
         playing.scrollIntoView({ block: 'center' });
         playing.focus({ preventScroll: true });
     }, []);
+    const followedQueueIndex = useRef(queueIndex);
+    useEffect(() => {
+        if (followedQueueIndex.current === queueIndex) return;
+        followedQueueIndex.current = queueIndex;
+        const panel = queuePanelRef.current;
+        const playing = panel?.querySelector<HTMLElement>('[aria-current="true"]');
+        if (!panel || !playing) return;
+        const focusWasInQueue = panel.contains(document.activeElement);
+        const reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        playing.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+        if (focusWasInQueue) playing.focus({ preventScroll: true });
+    }, [queueIndex]);
     const dialog = useDialog();
     const queuedSongIds = useMemo(() => queue.filter(item => item.playbackContextType === 'Music').map(item => item.id), [queue]);
 

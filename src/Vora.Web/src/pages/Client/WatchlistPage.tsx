@@ -11,6 +11,7 @@ import { discoveryTarget } from '../../utils/discoveryNavigation';
 import { useWatchlistUpdated } from '../../hooks/useWatchlistUpdated';
 import { groupWatchlist, isShowEntry } from '../../utils/watchlistGroups';
 import { posterCaption } from '../../utils/posterCaption';
+import { useFeatureFlags } from '../../hooks/useFeatureFlags';
 
 interface WatchlistPageProps {
     embedded?: boolean;
@@ -23,6 +24,7 @@ function badgeFor(item: WatchlistItem) {
 export default function WatchlistPage({ embedded = false }: WatchlistPageProps = {}) {
     const { serverId } = useParams<{ serverId?: string }>();
     const navigate = useNavigate();
+    const { discover } = useFeatureFlags();
     const [items, setItems] = useState<WatchlistItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -48,10 +50,9 @@ export default function WatchlistPage({ embedded = false }: WatchlistPageProps =
     useWatchlistUpdated(serverId, reload);
 
     // A bookmarked title that is in the library opens the local item, where it
-    // can actually be played; anything else opens the provider page.
-    const openPath = (item: WatchlistItem) => {
-        return discoveryTarget(item, serverId);
-    };
+    // can actually be played; anything else opens the provider page, which only
+    // a viewer with Discover can reach.
+    const opens = (item: WatchlistItem) => Boolean(item.mediaItemId) || discover;
 
     return (
         <div className="min-h-full pb-20">
@@ -89,7 +90,7 @@ export default function WatchlistPage({ embedded = false }: WatchlistPageProps =
                                         title={item.title}
                                         captionLines={posterCaption({ type: isShowEntry(item) ? 'TvShow' : 'Movie', title: item.title, releaseDate: item.releaseDate }).lines}
                                         badge={badgeFor(item)}
-                                        onClick={() => navigate(openPath(item))}
+                                        onClick={opens(item) ? () => navigate(discoveryTarget(item, serverId)) : undefined}
                                         menu={item.mediaItemId ? { id: item.mediaItemId, serverId, onChanged: reload } : undefined}
                                         fill
                                     />

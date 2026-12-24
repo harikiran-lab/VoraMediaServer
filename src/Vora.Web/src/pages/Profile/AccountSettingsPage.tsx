@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { libraryService, type LibrarySummary } from '../../api/Media/libraryService';
 import { iptvClientService } from '../../api/Iptv/iptvClientService';
 import { type IptvPlaylistVM } from '../../api/Iptv/iptvAdminService';
@@ -20,6 +20,17 @@ import LinkDeviceCard from '../../components/Account/LinkDeviceCard';
 import ListenBrainzConnectionPanel from '../../components/Account/ListenBrainzConnectionPanel';
 import { errorDetail } from '../../utils/apiError';
 import { MOVIE_RATINGS, TV_RATINGS } from '../../utils/contentRatings';
+function newProfileDraft(): UserProfileVM {
+    return {
+        id: 'NEW', name: '', isAdmin: false, hasPin: false,
+        allowedMovieRatings: [], allowedTvRatings: [], allowedMusicRatings: [],
+        blockUnratedContent: false, hasAllLibraryAccess: true, allowedLibraryIds: [],
+        hasAllIptvAccess: true, allowedIptvPlaylistIds: [], accessSchedules: [],
+        canRecordLiveTv: false,
+        canAddCustomPodcastFeeds: true
+    };
+}
+
 export default function AccountSettingsPage() {
     const { serverId } = useParams<{ serverId?: string }>();
     const [user, setUser] = useState<UserVM | null>(null);
@@ -38,6 +49,8 @@ export default function AccountSettingsPage() {
     const [loadError, setLoadError] = useState<string | null>(null); // Safely triggers re-fetches
 
     const isProfileAdmin = localStorage.getItem(StorageKeys.isProfileAdmin) === 'true';
+    const [searchParams, setSearchParams] = useSearchParams();
+    const [requestedDraft] = useState(newProfileDraft);
     const activeProfileId = profileIdForServer(serverId) ?? '';
 
     useEffect(() => {
@@ -101,18 +114,19 @@ export default function AccountSettingsPage() {
     };
 
     const openProfileEditor = (profile: UserProfileVM | 'NEW') => {
-        if (profile === 'NEW') {
-            setEditingProfile({
-                id: 'NEW', name: '', isAdmin: false, hasPin: false,
-                allowedMovieRatings: [], allowedTvRatings: [], allowedMusicRatings: [],
-                blockUnratedContent: false, hasAllLibraryAccess: true, allowedLibraryIds: [],
-                hasAllIptvAccess: true, allowedIptvPlaylistIds: [], accessSchedules: [],
-                canRecordLiveTv: false,
-                canAddCustomPodcastFeeds: true
-            });
-        } else {
-            setEditingProfile(profile);
-        }
+        setEditingProfile(profile === 'NEW' ? newProfileDraft() : profile);
+    };
+
+    const draftRequested = isProfileAdmin && searchParams.get('newProfile') === '1';
+    const shownProfile = editingProfile ?? (draftRequested && user ? requestedDraft : null);
+
+    const closeProfileEditor = () => {
+        setEditingProfile(null);
+        if (!draftRequested) return;
+        setSearchParams(params => {
+            params.delete('newProfile');
+            return params;
+        }, { replace: true });
     };
 
     const retryLoad = () => {
@@ -253,20 +267,20 @@ export default function AccountSettingsPage() {
                 <PlexImportPanel serverId={serverId} />
             </div>
 
-            {editingProfile && (
+            {shownProfile && (
                 <div className="fixed inset-0 bg-[var(--vora-bg-overlay)] flex items-center justify-center z-[200] p-4">
                     <div className="bg-[var(--vora-bg-sunken)] border border-[var(--vora-border-subtle)] rounded-xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto custom-scrollbar">
                         <div className="flex justify-between items-center mb-6 border-b border-[var(--vora-border-subtle)] pb-4">
-                            <h2 className="text-2xl font-bold">{editingProfile.id === 'NEW' ? 'Create Profile' : `Edit Profile: ${editingProfile.name}`}</h2>
-                            <button onClick={() => setEditingProfile(null)} className="text-[var(--vora-text-muted)] hover:text-[var(--vora-text-primary)]">✕</button>
+                            <h2 className="text-2xl font-bold">{shownProfile.id === 'NEW' ? 'Create Profile' : `Edit Profile: ${shownProfile.name}`}</h2>
+                            <button onClick={closeProfileEditor} className="text-[var(--vora-text-muted)] hover:text-[var(--vora-text-primary)]">✕</button>
                         </div>
                         <ProfileEditor
-                            profile={editingProfile}
+                            profile={shownProfile}
                             user={user}
                             libraries={libraries}
                             iptvPlaylists={iptvPlaylists}
                             serverId={serverId}
-                            onClose={() => setEditingProfile(null)}
+                            onClose={closeProfileEditor}
                             onRefresh={() => setRefreshTrigger(prev => prev + 1)}
                             isProfileAdmin={isProfileAdmin}
                         />

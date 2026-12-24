@@ -503,6 +503,46 @@ public class RequestManagerTests
         result.Should().BeNull();
     }
 
+    private static readonly MediaAccessFilter OneLibrary = new() { HasAllLibraryAccess = false, AllowedLibraryIds = new List<Guid> { Guid.NewGuid() } };
+
+    [Fact]
+    public async Task A_viewer_who_cannot_request_is_told_of_no_request()
+    {
+        _requests.GetRequestAsync("603", "Movie")
+            .Returns(new MediaRequest { ExternalId = "603", Type = "Movie", Status = RequestStatus.Processing });
+
+        var result = await _manager.GetRequestStatusAsync("603", "Movie", new MediaViewer(MediaAccessFilter.Everything, CanRequest: false));
+
+        result.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task An_available_title_in_a_library_the_viewer_cannot_open_is_not_available_to_them()
+    {
+        _requests.GetRequestAsync("603", "Movie")
+            .Returns(new MediaRequest { ExternalId = "603", Type = "Movie", Status = RequestStatus.Available });
+        _media.GetExistingExternalIdsAsync(Arg.Any<IEnumerable<string>>(), "Movie", OneLibrary).Returns(new HashSet<string>());
+
+        (await _manager.GetRequestStatusAsync("603", "Movie", new MediaViewer(OneLibrary, true))).Should().BeNull();
+
+        _media.GetExistingExternalIdsAsync(Arg.Any<IEnumerable<string>>(), "Movie", OneLibrary).Returns(new HashSet<string> { "603" });
+        (await _manager.GetRequestStatusAsync("603", "Movie", new MediaViewer(OneLibrary, true))).Should().Be(RequestStatus.Available);
+    }
+
+    [Theory]
+    [InlineData(true, RequestApprovalMode.Manual, true)]
+    [InlineData(false, RequestApprovalMode.Manual, false)]
+    [InlineData(true, RequestApprovalMode.Disabled, false)]
+    public async Task An_account_can_request_when_its_switch_is_on_and_requests_are_not_turned_off(bool canRequestMedia, RequestApprovalMode mode, bool expected)
+    {
+        var user = NewUser(canRequestMedia);
+        _users.GetUserByIdAsync(user.Id).Returns(user);
+        _serverSettings.RequestApprovalMode = mode;
+
+        (await _manager.CanRequestAsync(user.Id)).Should().Be(expected);
+        (await _manager.CanRequestAsync(Guid.NewGuid())).Should().BeFalse();
+    }
+
     private (UserProfile Profile, IDiscoveryProvider Tmdb, IRequestProvider Sonarr) GivenAWatchlistedShow(string externalId, SeriesFactsDto? facts, User? user = null)
     {
         var userId = Guid.NewGuid();

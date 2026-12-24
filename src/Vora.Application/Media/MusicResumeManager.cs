@@ -13,12 +13,13 @@ public enum MusicResumeSaveOutcome
 {
     Saved,
     Cleared,
-    Invalid
+    Invalid,
+    NotFound
 }
 
 public interface IMusicResumeManager
 {
-    Task<MusicResumeSaveOutcome> SaveAsync(Guid profileId, MusicPlaySource source, Guid? sourceId, string? sourceName, IReadOnlyList<Guid> trackIds, int index, double positionSeconds);
+    Task<MusicResumeSaveOutcome> SaveAsync(Guid profileId, MusicAccessFilter access, MusicPlaySource source, Guid? sourceId, string? sourceName, IReadOnlyList<Guid> trackIds, int index, double positionSeconds);
     Task<List<MusicResumeItemVM>> GetItemsAsync(Guid profileId, PlaylistAccessFilter access, int limit);
     Task<MusicResumeQueueVM?> GetQueueAsync(Guid profileId, MusicAccessFilter access, MusicPlaySource source, Guid? sourceId, string? sourceName);
 }
@@ -33,7 +34,7 @@ public class MusicResumeManager(
     public const int DefaultLimit = 10;
     public const int MaxLimit = 20;
 
-    public async Task<MusicResumeSaveOutcome> SaveAsync(Guid profileId, MusicPlaySource source, Guid? sourceId, string? sourceName, IReadOnlyList<Guid> trackIds, int index, double positionSeconds)
+    public async Task<MusicResumeSaveOutcome> SaveAsync(Guid profileId, MusicAccessFilter access, MusicPlaySource source, Guid? sourceId, string? sourceName, IReadOnlyList<Guid> trackIds, int index, double positionSeconds)
     {
         if (!Enum.IsDefined(source)) return MusicResumeSaveOutcome.Invalid;
 
@@ -53,6 +54,14 @@ public class MusicResumeManager(
         }
 
         if (index < 0 || index >= trackIds.Count) return MusicResumeSaveOutcome.Invalid;
+
+        if (access.IsRestricted)
+        {
+            var openable = (await music.GetTracksByIdsAsync(trackIds.Distinct().ToList(), access)).Select(t => t.Id).ToHashSet();
+            if (!openable.Contains(trackIds[index])) return MusicResumeSaveOutcome.NotFound;
+            index = trackIds.Take(index).Count(openable.Contains);
+            trackIds = trackIds.Where(openable.Contains).ToList();
+        }
 
         var (window, windowIndex) = Window(trackIds, index);
         await points.SaveAsync(profileId, source, key, name, window, windowIndex, Position(positionSeconds));

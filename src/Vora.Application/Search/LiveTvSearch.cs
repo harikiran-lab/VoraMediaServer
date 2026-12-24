@@ -98,7 +98,7 @@ public class LiveTvSearch(
 
     private static Func<IptvProgramDto, bool> ProgramRule(UserProfileVM? profile)
     {
-        if (profile is null || profile.HasAllLibraryAccess) return _ => true;
+        if (profile is null) return _ => true;
 
         var ratings = profile.AllowedTvRatings ?? [];
         return program => IptvEpgService.IsProgramAllowed(program, ratings, profile.BlockUnratedContent);

@@ -6,10 +6,11 @@ public sealed class ProfileTokenResult
     public bool ProfileExists { get; private init; }
     public bool PinRequired { get; private init; }
     public bool PinIncorrect { get; private init; }
+    public bool IsServerAdmin { get; private init; }
 
     public bool Succeeded => Token != null;
 
-    public static ProfileTokenResult Issued(string token) => new() { Token = token, ProfileExists = true };
+    public static ProfileTokenResult Issued(string token, bool isServerAdmin) => new() { Token = token, ProfileExists = true, IsServerAdmin = isServerAdmin };
 
     public static ProfileTokenResult NotFound() => new();
 

@@ -2,12 +2,14 @@ import { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { authService } from '../../api/Auth/authService';
 import { serverVault } from '../../utils/serverVault';
-import { StorageKeys, SessionKeys, decodeJwtPayload, getProfileIdFromToken } from '../../utils/storageKeys';
+import { StorageKeys, SessionKeys, decodeJwtPayload, getProfileIdFromToken, isServerAdminToken } from '../../utils/storageKeys';
 import { defaultApiBaseUrl } from '../../utils/apiBase';
 import { useDialog } from '../../dialogs';
 
-import { profileService, type UserProfileVM } from '../../api/Users/profileService';
+import { type UserProfileVM } from '../../api/Users/profileService';
 import { type UserVM, userService } from '../../api/Users/userService';
+const ADD_PROFILE_DESTINATION = '/account?newProfile=1';
+
 export default function ProfileSelectionPage() {
     const dialog = useDialog();
     const navigate = useNavigate();
@@ -19,15 +21,13 @@ export default function ProfileSelectionPage() {
     const [pin, setPin] = useState('');
     const [pinError, setPinError] = useState(false);
 
-    const [isCreateOpen, setIsCreateOpen] = useState(false);
-    const [newName, setNewName] = useState('');
-    const [newPin, setNewPin] = useState('');
+    const [addingProfile, setAddingProfile] = useState(false);
 
     const [autoLogin, setAutoLogin] = useState(localStorage.getItem(StorageKeys.autoLoginProfileId) !== null);
 
     const isManualSwitch = location.state?.manualSwitch === true;
 
-    const authenticateProfile = useCallback(async (profileId: string, enteredPin: string | null, isAutoLoginFlag = false, prefetchedUser: UserVM | null = null) => {
+    const authenticateProfile = useCallback(async (profileId: string, enteredPin: string | null, isAutoLoginFlag = false, prefetchedUser: UserVM | null = null, destination = '/') => {
         try {
             const userId = sessionStorage.getItem('pending_user_id') || localStorage.getItem(StorageKeys.userId)!;
             const profileToken = await authService.exchangeProfileToken(userId, profileId, enteredPin);
@@ -36,11 +36,12 @@ export default function ProfileSelectionPage() {
             if (!fullUser) fullUser = await userService.getUserAccount(userId);
 
             const activeProfile = fullUser.profiles.find(p => p.id === profileId);
+            const serverAdmin = isServerAdminToken(profileToken);
 
             localStorage.setItem(StorageKeys.userId, userId);
             localStorage.setItem(StorageKeys.profileToken, profileToken);
             localStorage.setItem(StorageKeys.profileName, activeProfile?.name || 'User');
-            localStorage.setItem(StorageKeys.isServerAdmin, fullUser.isAdmin ? 'true' : 'false');
+            localStorage.setItem(StorageKeys.isServerAdmin, serverAdmin ? 'true' : 'false');
             localStorage.setItem(StorageKeys.isProfileAdmin, activeProfile?.isAdmin ? 'true' : 'false');
 
             const activeServer = serverVault.getActiveServer();
@@ -49,7 +50,7 @@ export default function ProfileSelectionPage() {
                     ...activeServer,
                     token: profileToken,
                     profileId,
-                    isAdmin: fullUser.isAdmin
+                    isAdmin: serverAdmin
                 });
             }
 
@@ -79,7 +80,7 @@ export default function ProfileSelectionPage() {
                     url: pendingUrl,
                     token: profileToken,
                     profileId: tokenProfileId,
-                    isAdmin: fullUser.isAdmin
+                    isAdmin: serverAdmin
                 });
 
                 serverVault.setActiveServerId(newServerId);
@@ -108,7 +109,7 @@ export default function ProfileSelectionPage() {
                     url: localUrl,
                     token: profileToken,
                     profileId: legacyProfileId,
-                    isAdmin: fullUser.isAdmin
+                    isAdmin: serverAdmin
                 });
                 serverVault.setActiveServerId(newServerId);
             }
@@ -116,13 +117,13 @@ export default function ProfileSelectionPage() {
             const isFreshSetup = sessionStorage.getItem(SessionKeys.freshServerSetup) === 'true';
             if (isFreshSetup) {
                 sessionStorage.removeItem(SessionKeys.freshServerSetup);
-                if (fullUser.isAdmin) {
+                if (serverAdmin) {
                     navigate('/admin/setup');
                     return;
                 }
             }
 
-            navigate('/');
+            navigate(destination);
         } catch {
             setPinError(true);
             setPin('');
@@ -195,23 +196,32 @@ export default function ProfileSelectionPage() {
     const handlePinSubmit = async (e: React.SyntheticEvent) => {
         e.preventDefault();
         if (!selectedProfile) return;
+        if (addingProfile) {
+            await authenticateProfile(selectedProfile.id, pin, true, user, ADD_PROFILE_DESTINATION);
+            return;
+        }
         await authenticateProfile(selectedProfile.id, pin);
     };
 
-    const handleCreateProfile = async (e: React.SyntheticEvent) => {
-        e.preventDefault();
-        const userId = sessionStorage.getItem('pending_user_id') || localStorage.getItem(StorageKeys.userId);
-        if (!userId || !newName.trim()) return;
-
-        try {
-            await profileService.createProfile(userId, newName, undefined, newPin || undefined, [], [], [], true);
-            setIsCreateOpen(false);
-            setNewName('');
-            setNewPin('');
-            window.location.reload();
-        } catch {
-            await dialog.alert("Failed to create profile");
+    const handleAddProfile = async () => {
+        const main = user?.profiles.find(p => p.isAdmin);
+        if (!main) {
+            await dialog.alert("Sign in to the account's main profile to add a profile.");
+            return;
         }
+        setAddingProfile(true);
+        if (main.hasPin) {
+            setSelectedProfile(main);
+            setPin('');
+            setPinError(false);
+            return;
+        }
+        await authenticateProfile(main.id, null, true, user, ADD_PROFILE_DESTINATION);
+    };
+
+    const closePinPrompt = () => {
+        setSelectedProfile(null);
+        setAddingProfile(false);
     };
 
     if (loading) {
@@ -296,7 +306,7 @@ export default function ProfileSelectionPage() {
                     </div>
                 ))}
 
-                <div onClick={() => setIsCreateOpen(true)} className="flex flex-col items-center group cursor-pointer w-32">
+                <div onClick={handleAddProfile} className="flex flex-col items-center group cursor-pointer w-32">
                     <div
                         className="w-32 h-32 rounded-xl flex items-center justify-center transition-all"
                         style={{
@@ -337,38 +347,6 @@ export default function ProfileSelectionPage() {
                 </div>
             )}
 
-            {isCreateOpen && (
-                <div
-                    className="fixed inset-0 flex items-center justify-center z-[200] p-4"
-                    style={{ background: 'var(--vora-bg-overlay)', backdropFilter: 'blur(8px)' }}
-                >
-                    <div
-                        className="rounded-xl p-8 max-w-sm w-full"
-                        style={{
-                            background: 'var(--vora-bg-raised)',
-                            border: '1px solid var(--vora-border-strong)',
-                            boxShadow: 'var(--vora-shadow-overlay)',
-                        }}
-                    >
-                        <h2 className="text-2xl font-bold mb-6" style={{ color: 'var(--vora-text-primary)' }}>Create Profile</h2>
-                        <form onSubmit={handleCreateProfile} className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-medium mb-1" style={{ color: 'var(--vora-text-muted)' }}>Name</label>
-                                <input autoFocus required type="text" value={newName} onChange={e => setNewName(e.target.value)} className="vora-input w-full" placeholder="e.g. Kids" />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-medium mb-1" style={{ color: 'var(--vora-text-muted)' }}>PIN (Optional)</label>
-                                <input type="password" maxLength={4} inputMode="numeric" pattern="[0-9]*" value={newPin} onChange={e => setNewPin(e.target.value.replace(/[^0-9]/g, ''))} className="vora-input w-full tracking-widest" placeholder="••••" />
-                            </div>
-                            <div className="flex gap-3 mt-8">
-                                <button type="button" onClick={() => setIsCreateOpen(false)} className="vora-button-secondary flex-1 cursor-pointer">Cancel</button>
-                                <button type="submit" className="vora-button-primary flex-1 cursor-pointer">Create</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
-
             {selectedProfile && (
                 <div
                     className="fixed inset-0 flex items-center justify-center z-[200] p-4"
@@ -383,7 +361,7 @@ export default function ProfileSelectionPage() {
                         }}
                     >
                         <h2 className="text-xl font-bold mb-2" style={{ color: 'var(--vora-text-primary)' }}>Profile Lock</h2>
-                        <p className="text-sm mb-6" style={{ color: 'var(--vora-text-muted)' }}>Enter the PIN for {selectedProfile.name}</p>
+                        <p className="text-sm mb-6" style={{ color: 'var(--vora-text-muted)' }}>{addingProfile ? `Enter the PIN for ${selectedProfile.name} to add a profile` : `Enter the PIN for ${selectedProfile.name}`}</p>
 
                         <form onSubmit={handlePinSubmit}>
                             <input
@@ -395,7 +373,7 @@ export default function ProfileSelectionPage() {
                             />
                             {pinError && <p className="text-xs mt-2 font-medium" style={{ color: 'var(--vora-danger-text)' }}>Incorrect PIN. Please try again.</p>}
                             <div className="flex gap-3 mt-8">
-                                <button type="button" onClick={() => setSelectedProfile(null)} className="vora-button-secondary flex-1 cursor-pointer">Cancel</button>
+                                <button type="button" onClick={closePinPrompt} className="vora-button-secondary flex-1 cursor-pointer">Cancel</button>
                                 <button type="submit" className="vora-button-primary flex-1 cursor-pointer">Enter</button>
                             </div>
                         </form>

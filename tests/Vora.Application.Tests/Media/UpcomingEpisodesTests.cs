@@ -121,7 +121,7 @@ public class UpcomingEpisodesTests
             .Returns(season);
         _repository.GetHeldEpisodesForShowAsync(showId).Returns([new HeldEpisode(2, 1, null)]);
 
-        var shown = await Manager().GetSeasonDetailsAsync(season.Id);
+        var shown = await Manager().GetSeasonDetailsAsync(season.Id, MediaAccessFilter.Everything);
 
         Left(shown?.UpcomingEpisodesJson).Should().Equal((2, 9));
     }

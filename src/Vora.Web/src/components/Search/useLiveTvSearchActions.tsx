@@ -3,8 +3,8 @@ import type { TaggedLiveTvSearchResult } from '../../api/Discovery/searchService
 import { listedReminderIds, liveTvResultKey, searchReminderId } from '../../utils/liveTvSearchLabels';
 import { dvrService } from '../../api/Iptv/dvrService';
 import { featureFlagsService } from '../../api/System/featureFlagsService';
-import { userService } from '../../api/Users/userService';
-import { profileIdForServer, tokenClaimsForServer, userIdForServer } from '../../api/client';
+import { profileIdForServer } from '../../api/client';
+import { fetchLivePermissions, readLivePermissions } from '../Player/useLivePermissions';
 import { usePlayer } from '../../contexts/usePlayer';
 import { useDialog } from '../../dialogs';
 import { channelPlayable } from '../../utils/playables';
@@ -15,24 +15,12 @@ import { programReminderService } from '../../api/Iptv/programReminderService';
 import { reminderErrorMessage } from '../../utils/programReminders';
 import { useSignalREvent, VORA_EVENTS } from '../../hooks/useSignalREvent';
 
-const truthy = (value: unknown): boolean => value === true || value === 'True' || value === 'true' || value === '1' || value === 1;
-
-const recordClaim = (serverId: string): boolean => {
-    const claims = tokenClaimsForServer(serverId);
-    return !!claims && (truthy(claims.isAdmin) || truthy(claims.canRecordLiveTv));
-};
-
 async function canRecordOn(serverId: string): Promise<boolean> {
-    const [account, flags] = await Promise.allSettled([
-        (async () => {
-            const userId = userIdForServer(serverId);
-            if (!userId) return recordClaim(serverId);
-            const user = await userService.getUserAccount(userId, serverId);
-            return !!user.isAdmin || !!user.canRecordLiveTv;
-        })(),
+    const [permissions, flags] = await Promise.allSettled([
+        fetchLivePermissions(serverId),
         featureFlagsService.getFeatureFlags(serverId),
     ]);
-    const mayRecord = account.status === 'fulfilled' ? account.value : recordClaim(serverId);
+    const mayRecord = permissions.status === 'fulfilled' ? permissions.value.canRecord : readLivePermissions(serverId).canRecord;
     const dvrOn = flags.status === 'fulfilled' ? flags.value.dvr : true;
     return mayRecord && dvrOn;
 }

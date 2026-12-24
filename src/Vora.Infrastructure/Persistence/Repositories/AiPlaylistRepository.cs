@@ -104,13 +104,14 @@ public class AiPlaylistRepository : IAiPlaylistRepository
             .ToListAsync();
     }
 
-    public async Task<List<AiTrackCandidate>> GetTrackArtAsync(IReadOnlyCollection<Guid> trackIds)
+    public async Task<List<AiTrackCandidate>> GetTrackArtAsync(IReadOnlyCollection<Guid> trackIds, MusicAccessFilter access)
     {
         if (trackIds.Count == 0) return new List<AiTrackCandidate>();
 
         var rows = await _context.Tracks
             .AsNoTracking()
             .Where(t => trackIds.Contains(t.Id))
+            .ApplyMusicAccess(access)
             .Select(t => new
             {
                 t.Id,

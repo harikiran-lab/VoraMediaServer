@@ -132,21 +132,12 @@ public class MusicRepository : IMusicRepository
 
     public async Task<List<Artist>> GetArtistsAsync(Guid? libraryId, MusicAccessFilter access, int? limit = null)
     {
-        var query = _context.Artists.AsNoTracking().AsQueryable();
+        var query = _context.PlayableArtists(access);
         if (libraryId.HasValue)
         {
             var id = libraryId.Value;
             query = query.Where(a => a.LibraryId == id);
         }
-        query = ApplyLibraryFilter(query, access);
-
-        var allowedTracks = _context.Tracks.AsNoTracking();
-        allowedTracks = allowedTracks.ApplyMusicRatings(access);
-        var anyTracksByArtist = allowedTracks
-            .Where(t => t.AlbumId != null)
-            .Join(_context.Albums.AsNoTracking(), t => t.AlbumId, a => (Guid?)a.Id, (t, a) => a.ArtistId);
-
-        query = query.Where(a => anyTracksByArtist.Contains(a.Id));
 
         var ordered = query.OrderBy(a => a.SortName ?? a.Name);
         if (limit.HasValue)
@@ -158,14 +149,7 @@ public class MusicRepository : IMusicRepository
 
     public async Task<List<ViewerAlbum>> GetAlbumsForArtistAsync(Guid artistId, Guid? profileId, MusicAccessFilter access)
     {
-        var query = _context.Albums.AsNoTracking().Where(a => a.ArtistId == artistId);
-        query = ApplyLibraryFilter(query, access);
-
-        var allowedTracks = _context.Tracks.AsNoTracking().ApplyMusicRatings(access)
-            .Where(t => t.AlbumId != null)
-            .Select(t => t.AlbumId!.Value);
-
-        query = query.Where(a => allowedTracks.Contains(a.Id));
+        var query = _context.PlayableAlbums(access).Where(a => a.ArtistId == artistId);
 
         return await query
             .OrderBy(a => a.Year)
@@ -179,7 +163,7 @@ public class MusicRepository : IMusicRepository
 
     public async Task<ArtistPage?> GetArtistPageAsync(Guid artistId, Guid? profileId, MusicAccessFilter access)
     {
-        var page = await ApplyLibraryFilter(_context.Artists.AsNoTracking().Where(a => a.Id == artistId), access)
+        var page = await _context.ArtistsFor(access).Where(a => a.Id == artistId)
             .Select(a => new
             {
                 Artist = a,
@@ -201,7 +185,7 @@ public class MusicRepository : IMusicRepository
     public async Task<AlbumPage?> GetAlbumPageAsync(Guid albumId, Guid? profileId, MusicAccessFilter access)
     {
         var visibleArtists = ApplyLibraryFilter(_context.Artists.AsNoTracking(), access);
-        var page = await ApplyLibraryFilter(_context.Albums.AsNoTracking().Where(a => a.Id == albumId), access)
+        var page = await _context.AlbumsFor(access).Where(a => a.Id == albumId)
             .Select(a => new
             {
                 Album = a,
@@ -254,16 +238,12 @@ public class MusicRepository : IMusicRepository
 
     public async Task<Artist?> GetArtistByIdAsync(Guid artistId, MusicAccessFilter access)
     {
-        var query = _context.Artists.AsNoTracking().Where(a => a.Id == artistId);
-        query = ApplyLibraryFilter(query, access);
-        return await query.FirstOrDefaultAsync();
+        return await _context.ArtistsFor(access).Where(a => a.Id == artistId).FirstOrDefaultAsync();
     }
 
     public async Task<Album?> GetAlbumByIdAsync(Guid albumId, MusicAccessFilter access)
     {
-        IQueryable<Album> query = _context.Albums.AsNoTracking().Include(a => a.Artist).Where(a => a.Id == albumId);
-        query = ApplyLibraryFilter(query, access);
-        return await query.FirstOrDefaultAsync();
+        return await _context.AlbumsFor(access).Include(a => a.Artist).Where(a => a.Id == albumId).FirstOrDefaultAsync();
     }
 
     public async Task<List<ViewerTrack>> GetTracksForAlbumAsync(Guid albumId, Guid? profileId, MusicAccessFilter access)
@@ -729,16 +709,8 @@ public class MusicRepository : IMusicRepository
 
     public async Task<List<Album>> GetRecentlyAddedAlbumsAsync(MusicAccessFilter access, int limit)
     {
-        IQueryable<Album> query = _context.Albums.AsNoTracking().Include(a => a.Artist);
-        query = ApplyLibraryFilter(query, access);
-
-        var allowedTracks = _context.Tracks.AsNoTracking().ApplyMusicRatings(access)
-            .Where(t => t.AlbumId != null)
-            .Select(t => t.AlbumId!.Value);
-
-        query = query.Where(a => allowedTracks.Contains(a.Id));
-
-        return await query
+        return await _context.PlayableAlbums(access)
+            .Include(a => a.Artist)
             .OrderByDescending(a => a.AddedAt)
             .Take(Math.Max(1, limit))
             .ToListAsync();
@@ -823,8 +795,7 @@ public class MusicRepository : IMusicRepository
                           group new { history, album } by album.ArtistId into grp
                           select new { ArtistId = grp.Key, Plays = grp.Count(), LastPlayed = grp.Max(g => g.history.PlayedAt) };
 
-        IQueryable<Artist> artists = _context.Artists.AsNoTracking();
-        artists = ApplyLibraryFilter(artists, access);
+        var artists = _context.ArtistsFor(access);
 
         var query = from artist in artists
                     join stat in artistPlays on artist.Id equals stat.ArtistId
@@ -872,8 +843,7 @@ public class MusicRepository : IMusicRepository
                           Plays = grp.Count()
                       };
 
-        IQueryable<Artist> artists = _context.Artists.AsNoTracking();
-        artists = ApplyLibraryFilter(artists, access);
+        var artists = _context.ArtistsFor(access);
 
         var query = from artist in artists
                     join stat in coPlays on artist.Id equals stat.ArtistId
@@ -888,7 +858,7 @@ public class MusicRepository : IMusicRepository
         var searchPattern = $"%{query}%";
         var perTypeLimit = Math.Max(1, limit);
 
-        var artistsQuery = ApplyLibraryFilter(_context.Artists.AsNoTracking(), access)
+        var artistsQuery = _context.ArtistsFor(access)
             .Where(a => EF.Functions.ILike(a.Name, searchPattern));
 
         var artistResults = await artistsQuery
@@ -906,7 +876,7 @@ public class MusicRepository : IMusicRepository
             })
             .ToListAsync();
 
-        var albumsQuery = ApplyLibraryFilter(_context.Albums.AsNoTracking().Include(a => a.Artist), access)
+        var albumsQuery = _context.AlbumsFor(access)
             .Where(a => EF.Functions.ILike(a.Title, searchPattern));
 
         var albumResults = await albumsQuery
@@ -1256,7 +1226,7 @@ public class MusicRepository : IMusicRepository
 
     private IQueryable<Album> PlayableAlbums(MusicAccessFilter access, string? genre)
     {
-        var query = ApplyLibraryFilter(_context.Albums.AsNoTracking(), access);
+        var query = _context.PlayableAlbums(access);
 
         if (!string.IsNullOrWhiteSpace(genre))
         {
@@ -1264,26 +1234,11 @@ public class MusicRepository : IMusicRepository
             query = query.Where(a => a.Genre != null && EF.Functions.ILike(a.Genre, pattern, LikeEscapeCharacter));
         }
 
-        var playableAlbumIds = _context.Tracks.AsNoTracking().ApplyMusicRatings(access)
-            .Where(t => t.AlbumId != null)
-            .Select(t => t.AlbumId);
-
-        return query.Where(a => playableAlbumIds.Contains(a.Id));
+        return query;
     }
 
-    private static IQueryable<Artist> ApplyLibraryFilter(IQueryable<Artist> query, MusicAccessFilter access)
-    {
-        if (access.HasAllLibraryAccess) return query;
-        var allowed = access.AllowedLibraryIds;
-        return query.Where(a => allowed.Contains(a.LibraryId));
-    }
-
-    private static IQueryable<Album> ApplyLibraryFilter(IQueryable<Album> query, MusicAccessFilter access)
-    {
-        if (access.HasAllLibraryAccess) return query;
-        var allowed = access.AllowedLibraryIds;
-        return query.Where(a => allowed.Contains(a.LibraryId));
-    }
+    private static IQueryable<Artist> ApplyLibraryFilter(IQueryable<Artist> query, MusicAccessFilter access) =>
+        query.InMusicLibraries(access);
 
     private static IQueryable<Track> ApplyLibraryFilter(IQueryable<Track> query, MusicAccessFilter access)
     {

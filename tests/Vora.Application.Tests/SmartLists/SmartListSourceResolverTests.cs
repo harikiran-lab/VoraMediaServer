@@ -14,6 +14,7 @@ using Vora.Application.Users.ViewModels;
 using Vora.Domain.Entities.Iptv;
 using Vora.Domain.Entities.SmartLists;
 using Vora.Domain.Enums;
+using Vora.Domain.Entities.Users;
 
 namespace Vora.Application.Tests.SmartLists;
 
@@ -250,6 +251,27 @@ public class SmartListSourceResolverTests
     }
 
     [Fact]
+    public async Task A_profile_that_may_not_record_gets_no_recordings_row()
+    {
+        AllowRecording(false);
+        _iptv.GetSessionsForProfileAsync(_profileId).Returns(new List<IptvRecordingSession>
+        {
+            new() { Id = Guid.NewGuid(), Title = "Kept", Status = IptvRecordingSessionStatus.Completed, StartTime = DateTime.UtcNow, EndTime = DateTime.UtcNow, OutputFilePath = "/recordings/kept.mp4", Schedule = new IptvRecordingSchedule { Title = "Kept", Channel = new IptvChannel { ExternalChannelId = "news", Name = "News", StreamUrl = "https://example.test/news" } } }
+        });
+
+        var entries = await _resolver.ResolveAsync(List(SmartListSource.RecentRecordings), null, Viewer);
+
+        entries.Should().BeEmpty();
+    }
+
+    private void AllowRecording(bool canRecord)
+    {
+        var accountId = Guid.NewGuid();
+        _iptv.GetUserProfileAsync(_profileId).Returns(new UserProfile { Id = _profileId, Name = "Viewer", UserId = accountId, IsAdmin = true });
+        _iptv.GetUserWithQuotaAsync(accountId).Returns(new User { Id = accountId, Email = "viewer@example.com", DisplayName = "Viewer", CanRecordLiveTv = canRecord });
+    }
+
+    [Fact]
     public async Task Recording_rows_hold_finished_recordings_newest_first()
     {
         var channel = new IptvChannel { ExternalChannelId = "news", Name = "News 4", StreamUrl = "https://example.test/news", LogoUrl = "https://logos.test/news.png" };
@@ -264,6 +286,7 @@ public class SmartListSourceResolverTests
             OutputFilePath = status == IptvRecordingSessionStatus.Completed ? "/recordings/" + title + ".mp4" : null,
             Schedule = schedule
         };
+        AllowRecording(true);
         _iptv.GetSessionsForProfileAsync(_profileId).Returns(new List<IptvRecordingSession>
         {
             Session("Old", IptvRecordingSessionStatus.Completed, 20),

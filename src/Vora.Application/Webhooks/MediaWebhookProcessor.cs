@@ -235,7 +235,7 @@ public sealed class MediaWebhookProcessor : BackgroundService, IMediaWebhookQueu
             return;
         }
 
-        taskQueue.QueueRemoveOrphanedMedia(path);
+        taskQueue.QueueRemoveOrphanedMedia(path, target.Library.Id);
         Record(work, path, "Gone from disk. Moved to Media Trash.", true);
     }
 
@@ -257,7 +257,7 @@ public sealed class MediaWebhookProcessor : BackgroundService, IMediaWebhookQueu
             return;
         }
 
-        taskQueue.QueueRemoveMissingMediaUnder(path);
+        taskQueue.QueueRemoveMissingMediaUnder(path, target.Library.Id);
         Record(work, path, Directory.Exists(path)
             ? "The folder is still there: only files that are gone from it will move to Media Trash."
             : "Folder gone from disk. Its files will move to Media Trash.", true);

@@ -45,6 +45,7 @@ const reminderMocks = vi.hoisted(() => {
     return { add, remove, reminders: { reminderFor: () => undefined, add, remove } };
 });
 vi.mock('../../../hooks/useProgramReminders', () => ({ useProgramReminders: () => reminderMocks.reminders }));
+vi.mock('../../../api/Users/userService', () => ({ userService: { getMyLiveTvPermissions: () => new Promise(() => { }), getUserAccount: () => new Promise(() => { }) } }));
 vi.mock('../../../contexts/usePlayer', () => ({ usePlayer: () => ({ playMedia: vi.fn() }) }));
 const searchMocks = vi.hoisted(() => ({ searchLiveTv: vi.fn<(query: string) => Promise<TaggedLiveTvSearchResult[]>>(() => Promise.resolve([])) }));
 vi.mock('../../../api/Discovery/searchService', () => ({ searchService: { searchLiveTv: searchMocks.searchLiveTv } }));

@@ -32,7 +32,21 @@ public class DvrManagerTests
         _users = Substitute.For<IUserManager>();
         _recordings = Substitute.For<IDvrRecordingService>();
         _manager = new DvrManager(_repo, _epg, _users, NullLogger<DvrManager>.Instance, _notifier, _settingsRepo, _recordings, _conversions);
+        _repo.GetUserWithQuotaAsync(Arg.Any<Guid>()).Returns(call => RecordingAccount(call.Arg<Guid>()));
+        _repo.GetUserProfileAsync(ScheduleProfileId).Returns(new UserProfile { Id = ScheduleProfileId, Name = "p", UserId = ScheduleAccountId, IsAdmin = true });
+        _users.GetUserAccountAsync(ScheduleAccountId).Returns(new UserVM
+        {
+            Id = ScheduleAccountId,
+            HasAllIptvAccess = true,
+            Profiles = new List<UserProfileVM> { new() { Id = ScheduleProfileId, HasAllIptvAccess = true } }
+        });
     }
+
+    private static readonly Guid ScheduleAccountId = Guid.NewGuid();
+    private static readonly Guid ScheduleProfileId = Guid.NewGuid();
+
+    private static User RecordingAccount(Guid id, bool canRecord = true) =>
+        new() { Id = id, Email = "viewer@example.com", DisplayName = "Viewer", CanRecordLiveTv = canRecord };
 
     private void AllowChannel(UserProfile profile, Guid channelId, Guid playlistId, bool accountAllowsPlaylist, bool profileAllowsPlaylist = true)
     {
@@ -733,8 +747,88 @@ public class DvrManagerTests
             ProgramId = programId,
             ChannelId = channel.Id,
             Channel = channel,
-            UserId = Guid.NewGuid(),
-            ProfileId = Guid.NewGuid()
+            UserId = ScheduleAccountId,
+            ProfileId = ScheduleProfileId
         };
+    }
+
+    [Fact]
+    public async Task ScheduleRecordingAsync_refuses_the_main_profile_of_an_account_that_may_not_record()
+    {
+        var profile = MakeProfile(isAdmin: true);
+        _repo.GetUserProfileAsync(profile.Id).Returns(profile);
+        _repo.GetUserWithQuotaAsync(profile.UserId).Returns(RecordingAccount(profile.UserId, canRecord: false));
+
+        var act = async () => await _manager.ScheduleRecordingAsync(profile.Id, Guid.NewGuid(), "Title", null, false);
+
+        await act.Should().ThrowAsync<UnauthorizedAccessException>().WithMessage("*does not have DVR permissions*");
+    }
+
+    [Fact]
+    public async Task ScheduleRecordingAsync_refuses_a_programme_rated_beyond_the_profile()
+    {
+        var profile = MakeProfile(canRecord: true);
+        profile.AllowedTvRatings = ["TV-Y", "TV-PG"];
+        _repo.GetUserProfileAsync(profile.Id).Returns(profile);
+        var channelId = Guid.NewGuid();
+        AllowChannel(profile, channelId, Guid.NewGuid(), accountAllowsPlaylist: true);
+        var late = Program("late", "Late Show", 60, 120);
+        late.ContentRating = "TV-MA";
+        GuideLists(late);
+
+        var act = async () => await _manager.ScheduleRecordingAsync(profile.Id, channelId, "Late Show", "late", false);
+
+        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+        await _repo.DidNotReceive().CreateRecordingScheduleAsync(Arg.Any<IptvRecordingSchedule>());
+    }
+
+    [Fact]
+    public async Task ProcessSchedulesIntoSessionsAsync_records_nothing_for_an_account_that_lost_the_dvr()
+    {
+        var schedule = MakeSchedule("Severance", isSeries: true, externalChannelId: "ch1");
+        _repo.GetAllActiveSchedulesAsync().Returns(new List<IptvRecordingSchedule> { schedule });
+        _repo.GetUserWithQuotaAsync(ScheduleAccountId).Returns(RecordingAccount(ScheduleAccountId, canRecord: false));
+        _settingsRepo.GetSettingsAsync().Returns(new ServerSetting());
+        GuideLists(Program("prog-1", "Severance S02E01", 60, 120));
+
+        await _manager.ProcessSchedulesIntoSessionsAsync(TestContext.Current.CancellationToken);
+
+        await _repo.DidNotReceive().CreateRecordingSessionAsync(Arg.Any<IptvRecordingSession>());
+    }
+
+    [Fact]
+    public async Task ProcessSchedulesIntoSessionsAsync_skips_episodes_rated_beyond_the_profile()
+    {
+        var schedule = MakeSchedule("Severance", isSeries: true, externalChannelId: "ch1");
+        _repo.GetAllActiveSchedulesAsync().Returns(new List<IptvRecordingSchedule> { schedule });
+        _repo.GetUserProfileAsync(ScheduleProfileId).Returns(new UserProfile { Id = ScheduleProfileId, Name = "p", UserId = ScheduleAccountId, IsAdmin = true, AllowedTvRatings = ["TV-PG"] });
+        _settingsRepo.GetSettingsAsync().Returns(new ServerSetting());
+        var allowed = Program("prog-1", "Severance S02E01", 60, 120);
+        allowed.ContentRating = "TV-PG";
+        var ratedOut = Program("prog-2", "Severance S02E02", 180, 240);
+        ratedOut.ContentRating = "TV-MA";
+        GuideLists(allowed, ratedOut);
+
+        await _manager.ProcessSchedulesIntoSessionsAsync(TestContext.Current.CancellationToken);
+
+        await _repo.Received(1).CreateRecordingSessionAsync(Arg.Is<IptvRecordingSession>(s => s.ExternalProgramId == "prog-1"));
+        await _repo.DidNotReceive().CreateRecordingSessionAsync(Arg.Is<IptvRecordingSession>(s => s.ExternalProgramId == "prog-2"));
+    }
+
+    [Theory]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, true, true, false)]
+    [InlineData(false, true, false, false)]
+    public async Task GetPermissionsAsync_needs_the_account_and_the_profile_to_allow_recording(bool accountMayRecord, bool profileMayRecord, bool mainProfile, bool expected)
+    {
+        var profile = MakeProfile(isAdmin: mainProfile, canRecord: profileMayRecord);
+        _repo.GetUserProfileAsync(profile.Id).Returns(profile);
+        _repo.GetUserWithQuotaAsync(profile.UserId).Returns(RecordingAccount(profile.UserId, accountMayRecord));
+
+        var permissions = await _manager.GetPermissionsAsync(profile.Id);
+
+        permissions.CanRecord.Should().Be(expected);
     }
 }

@@ -31,7 +31,6 @@ public class LibraryMusicArtworkRefreshTests : IDisposable
             _repository,
             Substitute.For<IUserRepository>(),
             new[] { _provider },
-            Array.Empty<ILyricsProvider>(),
             MusicDataSourcesFixture.None(),
             Substitute.For<IClientNotifier>(),
             Options.Create(new StoragePathsOptions { CustomArtwork = _artworkDir }),

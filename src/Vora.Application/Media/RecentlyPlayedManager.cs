@@ -66,7 +66,7 @@ public class RecentlyPlayedManager(
         var liked = tracks.Count == 0 ? new HashSet<Guid>() : await music.GetLikedTrackIdsAsync(profileId, tracks.Keys);
 
         var mixRows = (await mixes.GetMixesByIdsAsync(IdsOf(RecentlyPlayedKind.Mix), profileId)).ToDictionary(m => m.Id);
-        var mixArt = await MixArtAsync(mixRows.Values);
+        var mixArt = await MixReach.ArtAsync(aiPlaylists, mixRows.Values, access.Music);
 
         var playlistRows = (await playlists.GetVisibleSummariesAsync(IdsOf(RecentlyPlayedKind.Playlist), profileId, access)).ToDictionary(p => p.Id);
 
@@ -79,7 +79,7 @@ public class RecentlyPlayedManager(
         return entries.Select(entry => entry.Kind switch
         {
             RecentlyPlayedKind.Track => tracks.TryGetValue(entry.Id, out var t) ? TrackItem(t, liked.Contains(t.Id)) : null,
-            RecentlyPlayedKind.Mix => mixRows.TryGetValue(entry.Id, out var m) ? MixItem(m, mixArt) : null,
+            RecentlyPlayedKind.Mix => mixRows.TryGetValue(entry.Id, out var m) ? MixItem(m, mixArt, access.Music) : null,
             RecentlyPlayedKind.Playlist => playlistRows.TryGetValue(entry.Id, out var p) ? PlaylistItem(p) : null,
             RecentlyPlayedKind.SmartPlaylist => smartRows.TryGetValue(entry.Id, out var s) ? SmartPlaylistItem(s) : null,
             _ => null
@@ -112,19 +112,6 @@ public class RecentlyPlayedManager(
         _ => (RecentlyPlayedKind.Track, play.TrackId)
     };
 
-    // The same mosaic the AI playlist row draws, so a tile looks the same in
-    // both rows.
-    private async Task<Dictionary<Guid, AiTrackCandidate>> MixArtAsync(IEnumerable<GeneratedMix> mixRows)
-    {
-        var trackIds = mixRows
-            .Where(m => MixCoverArt.UsesMosaic(m.Kind))
-            .SelectMany(m => m.TrackOrder.Take(MixCoverArt.TracksSampled))
-            .Distinct()
-            .ToList();
-        if (trackIds.Count == 0) return new Dictionary<Guid, AiTrackCandidate>();
-        return (await aiPlaylists.GetTrackArtAsync(trackIds)).ToDictionary(a => a.TrackId);
-    }
-
     private static RecentlyPlayedItemVM TrackItem(Track track, bool isLiked)
     {
         var vm = MusicManager.ToArtistTrack(track, isLiked);
@@ -139,19 +126,20 @@ public class RecentlyPlayedManager(
         };
     }
 
-    private static RecentlyPlayedItemVM MixItem(GeneratedMix mix, IReadOnlyDictionary<Guid, AiTrackCandidate> art) => new()
-    {
-        Kind = RecentlyPlayedKind.Mix,
-        Id = mix.Id,
-        Title = mix.Name,
-        Subtitle = MixCaption(mix.Kind),
-        ArtworkUrl = mix.ArtworkUrl,
-        ArtworkUrls = MixCoverArt.UsesMosaic(mix.Kind)
-            ? MixCoverArt.Pick(mix.TrackOrder.Take(MixCoverArt.TracksSampled).Where(art.ContainsKey).Select(id => art[id]))
-            : new List<string>(),
-        MixKind = mix.Kind,
-        TrackCount = mix.TrackOrder.Count
-    };
+    private static RecentlyPlayedItemVM? MixItem(GeneratedMix mix, IReadOnlyDictionary<Guid, AiTrackCandidate> art, MusicAccessFilter access) =>
+        MixReach.For(mix, art, access) is { } reach
+            ? new RecentlyPlayedItemVM
+            {
+                Kind = RecentlyPlayedKind.Mix,
+                Id = mix.Id,
+                Title = mix.Name,
+                Subtitle = MixCaption(mix.Kind),
+                ArtworkUrl = reach.ArtworkUrl,
+                ArtworkUrls = reach.ArtworkUrls,
+                MixKind = mix.Kind,
+                TrackCount = reach.TrackOrder.Count
+            }
+            : null;
 
     // The row each kind sits in on For You, so the tile says where it is from.
     internal static string MixCaption(GeneratedMixKind kind) => kind switch

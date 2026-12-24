@@ -10,7 +10,10 @@ namespace Vora.Infrastructure.Persistence.Repositories;
 /// through, and each show's next episode by the rules EpisodeToPlay uses for
 /// the Play button (docs/frontend-client-ui.md). Shows are taken newest
 /// first and only until the row is full, so a long watch history costs no
-/// more than a short one. Parameters: <c>@profileId</c> and <c>@limit</c>.
+/// more than a short one. Parameters: <c>@profileId</c>, <c>@limit</c>, and
+/// <c>@restricted</c> with <c>@reachable</c>, the films and shows a restricted
+/// viewer may open (worked out by MediaAccessRules.Visible), checked before
+/// the row is cut to its limit.
 /// </summary>
 internal static class ContinueWatchingQuery
 {
@@ -44,7 +47,8 @@ internal static class ContinueWatchingQuery
             FROM st
             JOIN "MediaItems" e ON e."Id" = st.id AND e."MediaType" = 'Episode' AND e."MissingSince" IS NULL
             JOIN seasons se ON se.id = e."SeasonId"
-            WHERE st.played OR st.pos >= {{ResumeSeconds}}
+            WHERE (st.played OR st.pos >= {{ResumeSeconds}})
+              AND (NOT @restricted OR se.show = ANY(@reachable))
         ),
         -- The episode each show was left on, with specials and without. Ties in
         -- LastPlayedAt (a season marked watched at once) go to the later episode.
@@ -136,6 +140,7 @@ internal static class ContinueWatchingQuery
             SELECT st.id, st.at AS last_played FROM st
             JOIN "MediaItems" m ON m."Id" = st.id AND m."MediaType" = 'Movie' AND m."MissingSince" IS NULL
             WHERE st.pos >= {{ResumeSeconds}} AND NOT st.played AND NOT st.hidden
+              AND (NOT @restricted OR m."Id" = ANY(@reachable))
             UNION ALL
             SELECT pick, last_played FROM show_picks
             ORDER BY last_played DESC

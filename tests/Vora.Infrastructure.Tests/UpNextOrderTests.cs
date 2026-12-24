@@ -5,6 +5,7 @@ using Vora.Domain.Entities.Users;
 using Vora.Domain.Enums;
 using Vora.Infrastructure.Persistence;
 using Vora.Infrastructure.Persistence.Repositories;
+using Vora.Application.Media;
 
 namespace Vora.Infrastructure.Tests;
 
@@ -57,7 +58,7 @@ public class UpNextOrderTests
     }
 
     private async Task<Guid?> UpNextAsync(VoraDbContext db, Guid titleId) =>
-        (await new UserMediaStateRepository(db).GetUpNextAsync(titleId, null, null, _profile)).NextItem?.Id;
+        (await new UserMediaStateRepository(db).GetUpNextAsync(titleId, null, null, _profile, MediaAccessFilter.Everything)).NextItem?.Id;
 
     [Fact]
     public async Task Where_I_left_off_resumes_the_episode_played_last_rather_than_an_earlier_one()

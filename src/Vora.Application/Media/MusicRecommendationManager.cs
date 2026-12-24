@@ -22,7 +22,7 @@ public interface IMusicRecommendationManager
     Task<RadioQueueVM> StartRadioAsync(Guid profileId, MusicAccessFilter access, RadioSeed seed, int size);
     Task<RadioQueueVM> ExtendRadioAsync(Guid profileId, MusicAccessFilter access, RadioSeed seed, IEnumerable<Guid> excludeTrackIds, int size);
 
-    Task<List<StationVM>> GetStationsForProfileAsync(Guid profileId);
+    Task<List<StationVM>> GetStationsForProfileAsync(Guid profileId, MusicAccessFilter access);
     Task<StationVM?> SaveStationAsync(Guid profileId, MusicAccessFilter access, string name, RadioSeed seed);
     Task DeleteStationAsync(Guid profileId, Guid stationId);
     Task TouchStationLastPlayedAsync(Guid profileId, Guid stationId);
@@ -161,7 +161,14 @@ public class MusicRecommendationManager : IMusicRecommendationManager
         var daily = await _repo.GetMixesForProfileAsync(profileId, GeneratedMixKind.DailyMix);
         var discover = await _repo.GetMixesForProfileAsync(profileId, GeneratedMixKind.DiscoverMix);
         var mood = await _repo.GetMixesForProfileAsync(profileId, GeneratedMixKind.MoodMix);
-        return daily.Concat(discover).Concat(mood).Select(MapSummary).ToList();
+        var mixes = daily.Concat(discover).Concat(mood).ToList();
+        var art = access.IsRestricted
+            ? MixReach.ArtOf(await _repo.GetTracksByIdsAsync(MixReach.TracksToLookUp(mixes, access), access))
+            : new Dictionary<Guid, AiTrackCandidate>();
+        return mixes
+            .Select(m => MixReach.For(m, art, access) is { } reach ? MapSummary(m, reach) : null)
+            .OfType<GeneratedMixSummaryVM>()
+            .ToList();
     }
 
     public async Task<GeneratedMixDetailVM?> GetMixDetailAsync(Guid mixId, Guid profileId, MusicAccessFilter access)
@@ -170,6 +177,7 @@ public class MusicRecommendationManager : IMusicRecommendationManager
         if (mix == null) return null;
 
         var tracks = await _repo.GetTracksByIdsAsync(mix.TrackOrder, access);
+        if (access.IsRestricted && tracks.Count == 0) return null;
         var likedIds = await GetLikedIdsAsync(profileId, tracks);
 
         var trackVms = tracks.Select(t => new TrackVM
@@ -202,7 +210,7 @@ public class MusicRecommendationManager : IMusicRecommendationManager
             Kind = mix.Kind.ToString(),
             Description = mix.Description,
             Prompt = mix.Prompt,
-            ArtworkUrl = mix.ArtworkUrl,
+            ArtworkUrl = access.IsRestricted ? MixReach.For(mix, MixReach.ArtOf(tracks), access)?.ArtworkUrl : mix.ArtworkUrl,
             ArtworkUrls = MixCoverArt.UsesMosaic(mix.Kind)
                 ? MixCoverArt.Pick(tracks.Take(MixCoverArt.TracksSampled).Select(t =>
                     new AiTrackCandidate(t.Id, t.Artist ?? t.Album?.Artist?.Name ?? string.Empty, AlbumCoverArt.For(t.Album))))
@@ -507,14 +515,14 @@ public class MusicRecommendationManager : IMusicRecommendationManager
         };
     }
 
-    private static GeneratedMixSummaryVM MapSummary(GeneratedMix m) => new()
+    private static GeneratedMixSummaryVM MapSummary(GeneratedMix m, MixInReach reach) => new()
     {
         Id = m.Id,
         Slot = m.Slot,
         Name = m.Name,
         DescriptionTag = m.DescriptionTag,
-        ArtworkUrl = m.ArtworkUrl,
-        TrackCount = m.TrackOrder.Count,
+        ArtworkUrl = reach.ArtworkUrl,
+        TrackCount = reach.TrackOrder.Count,
         Kind = m.Kind.ToString(),
         GeneratedAt = m.GeneratedAt,
         LastDriftAt = m.LastDriftAt
@@ -651,13 +659,13 @@ public class MusicRecommendationManager : IMusicRecommendationManager
         };
     }
 
-    public async Task<List<StationVM>> GetStationsForProfileAsync(Guid profileId)
+    public async Task<List<StationVM>> GetStationsForProfileAsync(Guid profileId, MusicAccessFilter access)
     {
         var stations = await _repo.GetStationsForProfileAsync(profileId);
         var results = new List<StationVM>(stations.Count);
         foreach (var s in stations)
         {
-            results.Add(await EnrichStationVMAsync(s));
+            if (await EnrichStationVMAsync(s, access) is { } station) results.Add(station);
         }
         return results;
     }
@@ -667,6 +675,7 @@ public class MusicRecommendationManager : IMusicRecommendationManager
         var trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         if (trimmed == null) trimmed = await ResolveDefaultStationNameAsync(access, seed);
         if (string.IsNullOrWhiteSpace(trimmed)) return null;
+        if (!await SeedInReachAsync(access, seed)) return null;
 
         var station = new Station
         {
@@ -680,7 +689,7 @@ public class MusicRecommendationManager : IMusicRecommendationManager
             LastPlayedAt = DateTime.UtcNow
         };
         await _repo.AddStationAsync(station);
-        return await EnrichStationVMAsync(station);
+        return await EnrichStationVMAsync(station, access);
     }
 
     public async Task DeleteStationAsync(Guid profileId, Guid stationId)
@@ -698,14 +707,22 @@ public class MusicRecommendationManager : IMusicRecommendationManager
         await _repo.UpdateStationAsync(station);
     }
 
-    private async Task<StationVM> EnrichStationVMAsync(Station s)
+    private async Task<bool> SeedInReachAsync(MusicAccessFilter access, RadioSeed seed) => seed.Kind switch
+    {
+        StationSeedKind.Artist => seed.ArtistId is Guid artistId && await _musicRepo.GetArtistByIdAsync(artistId, access) != null,
+        StationSeedKind.Track => seed.TrackId is Guid trackId && await _musicRepo.GetTrackByIdAsync(trackId, access) != null,
+        _ => true
+    };
+
+    private async Task<StationVM?> EnrichStationVMAsync(Station s, MusicAccessFilter access)
     {
         string? artwork = null;
         string? subtitle = null;
         switch (s.SeedKind)
         {
             case StationSeedKind.Artist when s.SeedArtistId.HasValue:
-                var artist = await _musicRepo.GetArtistByIdAsync(s.SeedArtistId.Value, MusicAccessFilter.Unrestricted);
+                var artist = await _musicRepo.GetArtistByIdAsync(s.SeedArtistId.Value, access);
+                if (artist == null && access.IsRestricted) return null;
                 if (artist != null)
                 {
                     artwork = artist.ArtworkUrl ?? artist.BackgroundUrl;
@@ -713,7 +730,8 @@ public class MusicRecommendationManager : IMusicRecommendationManager
                 }
                 break;
             case StationSeedKind.Track when s.SeedTrackId.HasValue:
-                var track = await _musicRepo.GetTrackByIdAsync(s.SeedTrackId.Value, MusicAccessFilter.Unrestricted);
+                var track = await _musicRepo.GetTrackByIdAsync(s.SeedTrackId.Value, access);
+                if (track == null && access.IsRestricted) return null;
                 if (track != null)
                 {
                     if (track.AlbumId.HasValue)

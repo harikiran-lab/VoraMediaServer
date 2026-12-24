@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 using System.Text.Json;
 using Vora.Api.Extensions;
 using Vora.Application.Iptv;
@@ -166,6 +167,9 @@ public static class ProfileEndpoints
             .WithName("DeleteProfile")
             .Produces(StatusCodes.Status204NoContent);
 
+        group.MapGet("/profiles/me/live-tv-permissions", GetMyLiveTvPermissionsAsync)
+            .WithName("GetMyLiveTvPermissions")
+            .Produces<LiveTvPermissionsVM>(StatusCodes.Status200OK);
         group.MapGet("/profiles/me/showtimes-location", GetMyShowtimesLocationAsync)
             .WithName("GetMyShowtimesLocation")
             .Produces<ShowtimesLocationDto>(StatusCodes.Status200OK);
@@ -300,8 +304,14 @@ public static class ProfileEndpoints
             .WithName("SaveClientSettings");
     }
 
-    private static async Task<IResult> CreateProfileAsync(Guid userId, [FromBody] CreateProfileDto request, IUserManager manager)
+    private static async Task<bool> ManagesProfilesAsync(ClaimsPrincipal user, Guid accountId, IUserManager manager) =>
+        user.IsAdmin()
+        || user.GetProfileId() is Guid profileId && await manager.IsMainProfileAsync(accountId, profileId);
+
+    private static async Task<IResult> CreateProfileAsync(Guid userId, [FromBody] CreateProfileDto request, ClaimsPrincipal user, IUserManager manager)
     {
+        if (!await ManagesProfilesAsync(user, userId, manager)) return Results.Forbid();
+
         var profileId = await manager.CreateManagedProfileAsync(
             userId,
             request.Name,
@@ -331,8 +341,16 @@ public static class ProfileEndpoints
             : Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Incorrect PIN", detail: "That PIN does not match this profile.");
     }
 
-    private static async Task<IResult> UpdateProfileAsync(Guid profileId, [FromBody] UpdateProfileDto request, IUserManager manager)
+    private static async Task<IResult> UpdateProfileAsync(Guid profileId, [FromBody] UpdateProfileDto request, ClaimsPrincipal user, IUserManager manager)
     {
+        if (user.GetAccountId() is not Guid accountId) return Results.Unauthorized();
+        if (!await ManagesProfilesAsync(user, accountId, manager))
+        {
+            if (user.GetProfileId() != profileId) return Results.Forbid();
+            await manager.UpdateOwnProfileDetailsAsync(profileId, request.Name, request.ProfileImageUrl, request.Pin);
+            return Results.NoContent();
+        }
+
         await manager.UpdateManagedProfileAsync(
             profileId,
             request.Name,
@@ -353,8 +371,11 @@ public static class ProfileEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> DeleteProfileAsync(Guid profileId, IUserManager manager)
+    private static async Task<IResult> DeleteProfileAsync(Guid profileId, ClaimsPrincipal user, IUserManager manager)
     {
+        if (user.GetAccountId() is not Guid accountId) return Results.Unauthorized();
+        if (!await ManagesProfilesAsync(user, accountId, manager)) return Results.Forbid();
+
         await manager.DeleteManagedProfileAsync(profileId);
         return Results.NoContent();
     }
@@ -365,6 +386,13 @@ public static class ProfileEndpoints
         if (!profileId.HasValue) return Results.Unauthorized();
         var location = await manager.GetShowtimesLocationAsync(profileId.Value);
         return Results.Ok(new ShowtimesLocationDto { Location = location });
+    }
+
+    private static async Task<IResult> GetMyLiveTvPermissionsAsync(HttpContext ctx, IDvrManager dvr)
+    {
+        var profileId = ctx.User.GetProfileId();
+        if (!profileId.HasValue) return Results.Unauthorized();
+        return Results.Ok(await dvr.GetPermissionsAsync(profileId.Value));
     }
 
     private static async Task<IResult> SaveMyShowtimesLocationAsync(HttpContext ctx, [FromBody] ShowtimesLocationDto body, IUserManager manager)
@@ -407,8 +435,11 @@ public static class ProfileEndpoints
         }
     }
 
-    private static async Task<IResult> SetAiPlaylistsAsync(Guid profileId, [FromBody] AiPlaylistsSettingRequest request, IUserManager manager)
+    private static async Task<IResult> SetAiPlaylistsAsync(Guid profileId, [FromBody] AiPlaylistsSettingRequest request, ClaimsPrincipal user, IUserManager manager)
     {
+        if (user.GetAccountId() is not Guid accountId) return Results.Unauthorized();
+        if (user.GetProfileId() != profileId && !await ManagesProfilesAsync(user, accountId, manager)) return Results.Forbid();
+
         try
         {
             await manager.SetAiMusicPlaylistsEnabledAsync(profileId, request.Enabled);

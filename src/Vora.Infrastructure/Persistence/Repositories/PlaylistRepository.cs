@@ -292,6 +292,9 @@ public class PlaylistRepository : IPlaylistRepository
         return playlist;
     }
 
+    public Task<bool> IsVisibleAsync(Guid mediaItemId, PlaylistAccessFilter access) =>
+        PlaylistVisibility.VisibleMediaIds(_context, access).AnyAsync(id => id == mediaItemId);
+
     public async Task<HashSet<Guid>> GetExistingMediaIdsAsync(IReadOnlyCollection<Guid> mediaIds) =>
         (await _context.MediaItems
             .AsNoTracking()

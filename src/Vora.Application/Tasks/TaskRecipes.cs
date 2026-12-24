@@ -79,10 +79,10 @@ public static class TaskRecipes
                 queue.QueueMergeDuplicateShows();
                 return true;
             case nameof(ITaskQueueManager.QueueRemoveOrphanedMedia):
-                queue.QueueRemoveOrphanedMedia(r.Text("filePath") ?? string.Empty);
+                queue.QueueRemoveOrphanedMedia(r.Text("filePath") ?? string.Empty, r.OptionalGuid("libraryId"));
                 return true;
             case nameof(ITaskQueueManager.QueueRemoveMissingMediaUnder):
-                queue.QueueRemoveMissingMediaUnder(r.Text("folderPath") ?? string.Empty);
+                queue.QueueRemoveMissingMediaUnder(r.Text("folderPath") ?? string.Empty, r.OptionalGuid("libraryId"));
                 return true;
             case nameof(ITaskQueueManager.QueueCollectionChronologySync):
                 queue.QueueCollectionChronologySync(r.Guid("collectionId"), r.Text("title") ?? string.Empty, r.Flag("force"));

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Vora.Application.Libraries.ViewModels;
+using Vora.Application.Media;
 using Vora.Application.Media.ViewModels;
 using Vora.Application.Streaming;
 using Vora.Domain.Entities.Library;
@@ -81,7 +82,7 @@ public class PostgresEpisodeRangeListTests(PostgresDatabase database) : IClassFi
         var (show, db) = await SeedAsync();
         await using var _ = db;
 
-        var tile = (await new UserMediaStateRepository(db).GetContinueWatchingAsync(show.ProfileId, 15)).Should().ContainSingle().Subject;
+        var tile = (await new UserMediaStateRepository(db).GetContinueWatchingAsync(show.ProfileId, MediaAccessFilter.Everything, 15)).Should().ContainSingle().Subject;
 
         tile.Id.Should().Be(show.Double.Id);
         tile.EpisodeNumber.Should().Be(32);
@@ -96,9 +97,9 @@ public class PostgresEpisodeRangeListTests(PostgresDatabase database) : IClassFi
         await using var _ = db;
         var upNext = new UserMediaStateRepository(db);
 
-        var fromTheSeason = await upNext.GetUpNextAsync(show.Season.Id, null, null, show.ProfileId);
-        var fromTheDouble = await upNext.GetUpNextAsync(show.Double.Id, null, null, show.ProfileId);
-        var fromBefore = await upNext.GetUpNextAsync(show.Before.Id, null, null, show.ProfileId);
+        var fromTheSeason = await upNext.GetUpNextAsync(show.Season.Id, null, null, show.ProfileId, MediaAccessFilter.Everything);
+        var fromTheDouble = await upNext.GetUpNextAsync(show.Double.Id, null, null, show.ProfileId, MediaAccessFilter.Everything);
+        var fromBefore = await upNext.GetUpNextAsync(show.Before.Id, null, null, show.ProfileId, MediaAccessFilter.Everything);
 
         var seasonPick = fromTheSeason.NextItem.Should().BeOfType<UpNextItemVM>().Subject;
         seasonPick.Id.Should().Be(show.Double.Id);

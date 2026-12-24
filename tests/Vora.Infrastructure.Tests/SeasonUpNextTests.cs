@@ -5,6 +5,7 @@ using Vora.Domain.Entities.Users;
 using Vora.Domain.Enums;
 using Vora.Infrastructure.Persistence;
 using Vora.Infrastructure.Persistence.Repositories;
+using Vora.Application.Media;
 
 namespace Vora.Infrastructure.Tests;
 
@@ -60,7 +61,7 @@ public class SeasonUpNextTests
         await WatchAsync(db, shogun[1, 1], played: true);
         await WatchAsync(db, shogun[1, 2], played: false, resume: 1250);
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(shogun.SeasonOne.Id, null, null, _profile);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(shogun.SeasonOne.Id, null, null, _profile, MediaAccessFilter.Everything);
 
         result.NextItem.Should().NotBeNull();
         result.NextItem?.Id.Should().Be(shogun[1, 2].Id);
@@ -73,7 +74,7 @@ public class SeasonUpNextTests
         await using var db = NewContext();
         var shogun = await SeedAsync(db);
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(shogun.SeasonTwo.Id, null, null, _profile);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(shogun.SeasonTwo.Id, null, null, _profile, MediaAccessFilter.Everything);
 
         result.NextItem?.Id.Should().Be(shogun[2, 1].Id);
     }
@@ -85,7 +86,7 @@ public class SeasonUpNextTests
         var shogun = await SeedAsync(db);
         foreach (var episode in new[] { shogun[2, 1], shogun[2, 2], shogun[2, 3] }) await WatchAsync(db, episode, played: true);
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(shogun.SeasonTwo.Id, null, null, _profile);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(shogun.SeasonTwo.Id, null, null, _profile, MediaAccessFilter.Everything);
 
         result.NextItem?.Id.Should().Be(shogun[2, 1].Id);
     }
@@ -98,7 +99,7 @@ public class SeasonUpNextTests
         shogun[1, 1].MissingSince = DateTime.UtcNow;
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(shogun.SeasonOne.Id, null, null, _profile);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(shogun.SeasonOne.Id, null, null, _profile, MediaAccessFilter.Everything);
 
         result.NextItem?.Id.Should().Be(shogun[1, 2].Id);
     }

@@ -14,6 +14,8 @@ public class CalendarManagerTests
     public CalendarManagerTests()
     {
         _media = Substitute.For<IMediaRepository>();
+        _media.GetAccessibleIdsAsync(Arg.Any<IEnumerable<Guid>>(), Arg.Any<MediaAccessFilter>())
+            .Returns(call => call.Arg<IEnumerable<Guid>>().ToHashSet());
         _settings = Substitute.For<IPluginSettingsProvider>();
     }
 
@@ -275,7 +277,7 @@ public class CalendarManagerTests
             Event("e1", "Disc", new DateTime(2026, 5, 10),
                 externalId: "12345", externalProviderId: "tmdb_discovery")
         });
-        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>())
+        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<MediaAccessFilter?>())
             .Returns(new Dictionary<string, LibraryMatch> { ["12345"] = new(Guid.NewGuid(), libraryId) });
         var (start, end) = Window();
 
@@ -301,7 +303,7 @@ public class CalendarManagerTests
             Event("e1", "Disc", new DateTime(2026, 5, 10),
                 externalId: "12345", externalProviderId: "tmdb_discovery")
         });
-        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>())
+        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<MediaAccessFilter?>())
             .Returns(new Dictionary<string, LibraryMatch> { ["12345"] = new(Guid.NewGuid(), mappedLib) });
         var (start, end) = Window();
 
@@ -316,6 +318,57 @@ public class CalendarManagerTests
     }
 
     [Fact]
+    public async Task A_restricted_viewer_gets_no_library_dot_for_a_file_they_cannot_open()
+    {
+        var allowedLib = Guid.NewGuid();
+        var reachableId = Guid.NewGuid();
+        var p = MakeProvider("sonarr_calendar", new[]
+        {
+            Event("e1", "Severance", new DateTime(2026, 5, 10), mediaType: "Episode", contentRating: "Unrated",
+                externalId: null, externalProviderId: "tmdb_discovery", subtitle: "S02E01 - Hello", isInLibrary: true),
+            Event("e2", "Andor", new DateTime(2026, 5, 11), mediaType: "Episode", contentRating: "Unrated",
+                externalId: "83867", externalProviderId: "tmdb_discovery", subtitle: "S02E01 - One Year Later", isInLibrary: true)
+        });
+        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<MediaAccessFilter?>())
+            .Returns(new Dictionary<string, LibraryMatch> { ["83867"] = new(reachableId, allowedLib) });
+        _media.GetAccessibleIdsAsync(Arg.Any<IEnumerable<Guid>>(), Arg.Any<MediaAccessFilter>()).Returns(new HashSet<Guid> { reachableId });
+        var (start, end) = Window();
+
+        var result = (await Build(p).GetCalendarEventsAsync(
+            start, end, hasAllAccess: false, allowedLibs: new List<Guid> { allowedLib },
+            All(), All(), false, TestContext.Current.CancellationToken)).ToList();
+
+        result.Single(e => e.Title == "Severance").IsInLibrary.Should().BeFalse();
+        var andor = result.Single(e => e.Title == "Andor");
+        andor.IsInLibrary.Should().BeTrue();
+        andor.LibraryItemId.Should().Be(reachableId);
+    }
+
+    [Fact]
+    public async Task A_copy_in_the_viewers_library_wins_over_one_in_a_library_they_cannot_open()
+    {
+        var allowedLib = Guid.NewGuid();
+        var hereId = Guid.NewGuid();
+        var p = MakeProvider("radarr_calendar", new[]
+        {
+            Event("e1", "Up", new DateTime(2026, 5, 10), contentRating: "Unrated", externalId: "14160", externalProviderId: "tmdb_discovery", isInLibrary: true)
+        });
+        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>(), null)
+            .Returns(new Dictionary<string, LibraryMatch> { ["14160"] = new(Guid.NewGuid(), Guid.NewGuid()) });
+        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>(), Arg.Is<MediaAccessFilter?>(a => a != null))
+            .Returns(new Dictionary<string, LibraryMatch> { ["14160"] = new(hereId, allowedLib) });
+        var (start, end) = Window();
+
+        var result = await Build(p).GetCalendarEventsAsync(
+            start, end, hasAllAccess: false, allowedLibs: new List<Guid> { allowedLib },
+            All(), All(), false, TestContext.Current.CancellationToken);
+
+        var up = result.Should().ContainSingle().Subject;
+        up.LibraryItemId.Should().Be(hereId);
+        up.IsInLibrary.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task GetCalendarEventsAsync_unmapped_tmdb_event_still_passes_when_no_library_id()
     {
         // Event has external id but isn't in the local library map → keeps no LibraryId,
@@ -325,7 +378,7 @@ public class CalendarManagerTests
             Event("e1", "External", new DateTime(2026, 5, 10),
                 externalId: "99999", externalProviderId: "tmdb_discovery")
         });
-        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>())
+        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<MediaAccessFilter?>())
             .Returns(new Dictionary<string, LibraryMatch>());
         var (start, end) = Window();
 
@@ -377,7 +430,7 @@ public class CalendarManagerTests
             contentRating: null, externalId: "259909", externalProviderId: "tmdb_discovery",
             subtitle: "S02E08 - Rule Number One", isInLibrary: true);
         sonarr.AirTime = new TimeSpan(1, 0, 0);
-        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>())
+        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<MediaAccessFilter?>())
             .Returns(new Dictionary<string, LibraryMatch> { ["259909"] = new(itemId, libraryId) });
         var (start, end) = Window();
 
@@ -407,7 +460,7 @@ public class CalendarManagerTests
             contentRating: null, externalId: "259909", externalProviderId: "tmdb_discovery",
             subtitle: "S02E08 - Rule Number One");
         sonarr.AirTime = new TimeSpan(1, 0, 0);
-        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>())
+        _media.GetLibraryMatchesByTmdbIdsAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<MediaAccessFilter?>())
             .Returns(new Dictionary<string, LibraryMatch> { ["259909"] = new(itemId, libraryId) });
         var (start, end) = Window();
 

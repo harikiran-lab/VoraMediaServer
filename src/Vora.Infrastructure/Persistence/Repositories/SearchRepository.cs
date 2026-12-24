@@ -1,3 +1,4 @@
+using Vora.Application.Media;
 using Vora.Application.Collections;
 using Microsoft.EntityFrameworkCore;
 using Vora.Application.Search;
@@ -65,13 +66,20 @@ public class SearchRepository(VoraDbContext context) : ISearchRepository
             .ToListAsync();
     }
 
-    public async Task<IEnumerable<CollectionSearchResultVM>> SearchCollectionsAsync(string query, int limit, bool hasAllAccess, List<Guid> allowedLibs, DateOnly today)
+    public async Task<IEnumerable<CollectionSearchResultVM>> SearchCollectionsAsync(string query, int limit, MediaAccessFilter access, DateOnly today)
     {
         var dbQuery = context.Collections.AsNoTracking().AsQueryable();
 
-        if (!hasAllAccess)
+        if (!access.HasAllLibraryAccess)
         {
+            var allowedLibs = access.AllowedLibraryIds;
             dbQuery = dbQuery.Where(c => c.LibraryId == null || allowedLibs.Contains(c.LibraryId.Value));
+        }
+
+        if (access.IsRestricted())
+        {
+            var visible = MediaAccessRules.Visible(access);
+            dbQuery = dbQuery.Where(c => c.Items.AsQueryable().Any(visible));
         }
 
         dbQuery = dbQuery.Where(c => c.Items.Any() && (!c.SystemGenerated || context.MediaLibraries.Any(l =>

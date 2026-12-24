@@ -253,7 +253,7 @@ public class IptvEpgService : IIptvEpgService
 
         var rawGuide = GetProgramsForChannels(allowedIds, startTime, endTime);
 
-        if (profile == null || profile.HasAllLibraryAccess) return rawGuide;
+        if (profile == null) return rawGuide;
 
         return ApplyParentalControls(rawGuide, profile.AllowedTvRatings ?? new List<string>(), profile.BlockUnratedContent);
     }
@@ -530,8 +530,8 @@ public class IptvEpgService : IIptvEpgService
 
     internal static bool IsProgramAllowed(IptvProgramDto program, List<string> allowedRatings, bool blockUnratedContent)
     {
-        if (allowedRatings.Contains(program.ContentRating)) return true;
         var isUnrated = string.IsNullOrWhiteSpace(program.ContentRating) || program.ContentRating == UnratedRating;
-        return isUnrated && !blockUnratedContent;
+        if (isUnrated) return !blockUnratedContent;
+        return allowedRatings.Count == 0 || allowedRatings.Contains(program.ContentRating);
     }
 }

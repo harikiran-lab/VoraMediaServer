@@ -34,7 +34,6 @@ public class ListenBrainzLinkTests
             _music,
             _users,
             Array.Empty<IMusicArtworkProvider>(),
-            Array.Empty<ILyricsProvider>(),
             _sources,
             Substitute.For<IClientNotifier>(),
             Options.Create(new StoragePathsOptions()),
@@ -144,7 +143,7 @@ public class ListenBrainzLinkTests
         });
         _profile.ListenBrainzToken = "lb-token";
 
-        await _manager.RecordTrackPlayAsync(_profile.Id, trackId, 262, completed: true);
+        await _manager.RecordTrackPlayAsync(_profile.Id, trackId, 262, completed: true, MusicAccessFilter.Unrestricted);
 
         await _listenBrainz.Received(1).ScrobbleAsync("lb-token", Arg.Is<ScrobbleTrack>(t =>
             t.Artist == "Radiohead"
@@ -162,7 +161,7 @@ public class ListenBrainzLinkTests
         var trackId = Guid.NewGuid();
         _music.GetTrackByIdAsync(trackId, Arg.Any<MusicAccessFilter>()).Returns(new Track { Id = trackId, Title = "Creep", Artist = "Radiohead", DurationSeconds = 200 });
 
-        await _manager.RecordTrackPlayAsync(_profile.Id, trackId, 200, completed: true);
+        await _manager.RecordTrackPlayAsync(_profile.Id, trackId, 200, completed: true, MusicAccessFilter.Unrestricted);
 
         await _sources.DidNotReceive().ScrobblersAsync(Arg.Any<CancellationToken>());
     }

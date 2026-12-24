@@ -57,7 +57,7 @@ public sealed class MediaMissingUnderPathTests : IDisposable
 
         var trashed = await Repo().MarkMediaMissingUnderPathAsync(Path.Combine(_root, "Show"));
 
-        trashed.Should().Be(2);
+        trashed.Missing.Should().Be(2);
         (await MissingSinceAsync(present)).Should().BeNull();
         (await MissingSinceAsync(goneOne)).Should().NotBeNull();
         (await MissingSinceAsync(goneTwo)).Should().NotBeNull();
@@ -72,7 +72,7 @@ public sealed class MediaMissingUnderPathTests : IDisposable
 
         var trashed = await Repo().MarkMediaMissingUnderPathAsync(Path.Combine(_root, "Show"));
 
-        trashed.Should().Be(0);
+        trashed.Missing.Should().Be(0);
         (await MissingSinceAsync(neighbour)).Should().BeNull();
     }
 
@@ -85,8 +85,120 @@ public sealed class MediaMissingUnderPathTests : IDisposable
 
         var trashed = await Repo().MarkMediaMissingUnderPathAsync(Path.Combine(_root, "Show") + Path.DirectorySeparatorChar);
 
-        trashed.Should().Be(1);
+        trashed.Missing.Should().Be(1);
         (await MissingSinceAsync(gone)).Should().NotBeNull();
+    }
+
+    private string MovieFile(string folder, string file, bool onDisk)
+    {
+        var path = Path.Combine(_root, folder, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path) ?? _root);
+        if (onDisk) File.WriteAllText(path, "x");
+        return path;
+    }
+
+    private Movie MovieWithExtra(string folder, bool trailerOnDisk, out MediaExtra trailer)
+    {
+        var movie = new Movie { Id = Guid.NewGuid(), Title = folder, LibraryId = _library.Id, AddedAt = DateTime.UtcNow };
+        movie.MediaParts.Add(new MediaPart { Id = Guid.NewGuid(), FilePath = MovieFile(folder, folder + ".mkv", onDisk: true), MediaItemId = movie.Id });
+        trailer = new MediaExtra { Id = Guid.NewGuid(), Title = "Trailer", ExtraType = MediaExtraType.Trailer, MediaItemId = movie.Id };
+        trailer.Parts.Add(new MediaPart { Id = Guid.NewGuid(), FilePath = MovieFile(folder, folder + "-trailer.mp4", trailerOnDisk), MediaExtraId = trailer.Id });
+        _db.AddRange(movie, trailer);
+        return movie;
+    }
+
+    [Fact]
+    public async Task Deleting_a_trailer_file_removes_the_extra_and_leaves_its_movie_and_the_movies_file()
+    {
+        _db.Add(_library);
+        var movie = MovieWithExtra("Heat (1995)", trailerOnDisk: false, out var trailer);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var trailerPath = trailer.Parts.Single().FilePath;
+        _db.ChangeTracker.Clear();
+
+        var changed = await Repo().MarkMediaMissingByFilePathAsync(trailerPath);
+
+        changed.Should().Be(movie.Id);
+        _db.ChangeTracker.Clear();
+        (await _db.MediaExtras.AnyAsync(TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await _db.MediaParts.AnyAsync(p => p.FilePath == trailerPath, TestContext.Current.CancellationToken)).Should().BeFalse();
+        var kept = await _db.Set<Movie>().Include(m => m.MediaParts).SingleAsync(TestContext.Current.CancellationToken);
+        kept.MissingSince.Should().BeNull();
+        kept.MediaParts.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_trailer_whose_file_is_still_there_stays()
+    {
+        _db.Add(_library);
+        MovieWithExtra("Heat (1995)", trailerOnDisk: true, out var trailer);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _db.ChangeTracker.Clear();
+
+        var changed = await Repo().MarkMediaMissingByFilePathAsync(trailer.Parts.Single().FilePath);
+
+        changed.Should().BeNull();
+        (await _db.MediaExtras.CountAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task An_extra_keeps_its_other_file_when_one_of_its_files_is_deleted()
+    {
+        _db.Add(_library);
+        var movie = MovieWithExtra("Heat (1995)", trailerOnDisk: false, out var trailer);
+        trailer.Parts.Add(new MediaPart { Id = Guid.NewGuid(), FilePath = MovieFile("Heat (1995)", "Heat (1995)-trailer-4k.mp4", onDisk: true), MediaExtraId = trailer.Id });
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var gonePath = trailer.Parts.First(p => !File.Exists(p.FilePath)).FilePath;
+        _db.ChangeTracker.Clear();
+
+        var changed = await Repo().MarkMediaMissingByFilePathAsync(gonePath);
+
+        changed.Should().Be(movie.Id);
+        _db.ChangeTracker.Clear();
+        var left = await _db.MediaExtras.Include(e => e.Parts).SingleAsync(TestContext.Current.CancellationToken);
+        left.Parts.Select(p => p.FilePath).Should().Equal(Path.Combine(_root, "Heat (1995)", "Heat (1995)-trailer-4k.mp4"));
+    }
+
+    [Fact]
+    public async Task A_folder_removed_under_a_webhook_takes_its_trailers_and_names_their_titles()
+    {
+        _db.Add(_library);
+        var movie = MovieWithExtra("Heat (1995)", trailerOnDisk: false, out _);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _db.ChangeTracker.Clear();
+
+        var missing = await Repo().MarkMediaMissingUnderPathAsync(Path.Combine(_root, "Heat (1995)"));
+
+        missing.Missing.Should().Be(1);
+        missing.TitlesWithRemovedExtras.Should().Equal(movie.Id);
+        (await _db.MediaExtras.AnyAsync(TestContext.Current.CancellationToken)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_titles_local_extras_include_those_of_its_seasons_and_episodes_and_no_other_titles()
+    {
+        _db.Add(_library);
+        var episode = Episode("Show", "e1.mkv", onDisk: true, number: 1);
+        var season = _db.Set<Season>().Local.Single(s => s.Id == episode.SeasonId);
+        var other = Episode("Other", "e1.mkv", onDisk: true, number: 2);
+        MediaExtra ExtraOf(Guid owner, string name)
+        {
+            var extra = new MediaExtra { Id = Guid.NewGuid(), Title = name, ExtraType = MediaExtraType.Featurette, MediaItemId = owner };
+            extra.Parts.Add(new MediaPart { Id = Guid.NewGuid(), FilePath = Path.Combine(_root, name + ".mp4"), MediaExtraId = extra.Id });
+            _db.Add(extra);
+            return extra;
+        }
+        var showExtra = ExtraOf(season.TvShowId, "show");
+        var seasonExtra = ExtraOf(season.Id, "season");
+        var episodeExtra = ExtraOf(episode.Id, "episode");
+        ExtraOf(other.Id, "other");
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _db.ChangeTracker.Clear();
+
+        var files = await Repo().GetLocalExtraFilesAsync(_library.Id, season.TvShowId);
+
+        files.Select(f => f.PartId).Should().BeEquivalentTo(new[] { showExtra, seasonExtra, episodeExtra }.Select(e => e.Parts.Single().Id));
+        (await Repo().GetLocalExtraFilesAsync(_library.Id)).Should().HaveCount(4);
     }
 
     [Fact]

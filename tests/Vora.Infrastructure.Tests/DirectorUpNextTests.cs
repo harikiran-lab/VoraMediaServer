@@ -5,6 +5,7 @@ using Vora.Domain.Entities.Media;
 using Vora.Domain.Enums;
 using Vora.Infrastructure.Persistence;
 using Vora.Infrastructure.Persistence.Repositories;
+using Vora.Application.Media;
 
 namespace Vora.Infrastructure.Tests;
 
@@ -37,7 +38,7 @@ public class DirectorUpNextTests
             new MediaCastMember { ActorId = laterDirector.Id, MediaItemId = otherFilm.Id, Roles = MediaCastRole.Director, Order = 1 });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var result = await new UserMediaStateRepository(db).GetUpNextAsync(maverick.Id, null, null, null);
+        var result = await new UserMediaStateRepository(db).GetUpNextAsync(maverick.Id, null, null, null, MediaAccessFilter.Everything);
 
         result.RelatedLists.Should().ContainSingle(list => list.Title == "More from this Director")
             .Which.Items.Select(item => item.Title).Should().Equal("Oblivion");

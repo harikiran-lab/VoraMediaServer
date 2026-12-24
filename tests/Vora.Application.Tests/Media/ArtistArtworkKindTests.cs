@@ -30,7 +30,6 @@ public class ArtistArtworkKindTests : IDisposable
             _repository,
             Substitute.For<IUserRepository>(),
             new[] { _provider },
-            Array.Empty<ILyricsProvider>(),
             MusicDataSourcesFixture.None(),
             _notifier,
             Options.Create(new StoragePathsOptions { CustomArtwork = _artworkDir }),

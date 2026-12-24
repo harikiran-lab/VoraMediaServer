@@ -8,7 +8,7 @@ namespace Vora.Application.Media;
 
 public interface IUserMediaStateManager
 {
-    Task<UpNextResultVM> GetUpNextAsync(Guid mediaId, string? contextType, Guid? contextId, Guid? profileId);
+    Task<UpNextResultVM> GetUpNextAsync(Guid mediaId, string? contextType, Guid? contextId, Guid? profileId, MediaAccessFilter access);
     Task SetMediaPlayedStateAsync(Guid mediaItemId, Guid profileId, bool isPlayed);
     Task<SetMediaRatingResult> SetMediaRatingAsync(Guid mediaItemId, Guid profileId, decimal? rating, bool isAdmin);
     Task<ViewingHistoryVM?> GetViewingHistoryAsync(Guid profileId);
@@ -30,9 +30,9 @@ public class UserMediaStateManager : IUserMediaStateManager
         _watchlist = watchlist;
     }
 
-    public async Task<UpNextResultVM> GetUpNextAsync(Guid mediaId, string? contextType, Guid? contextId, Guid? profileId)
+    public async Task<UpNextResultVM> GetUpNextAsync(Guid mediaId, string? contextType, Guid? contextId, Guid? profileId, MediaAccessFilter access)
     {
-        return await _repository.GetUpNextAsync(mediaId, contextType, contextId, profileId);
+        return await _repository.GetUpNextAsync(mediaId, contextType, contextId, profileId, access);
     }
 
     public async Task SetMediaPlayedStateAsync(Guid mediaItemId, Guid profileId, bool isPlayed)

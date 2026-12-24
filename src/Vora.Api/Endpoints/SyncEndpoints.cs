@@ -1,4 +1,5 @@
-﻿using Vora.Api.Extensions;
+﻿using System.Security.Claims;
+using Vora.Api.Extensions;
 using Vora.Application.Sync;
 using Vora.Application.Sync.ViewModels;
 
@@ -16,14 +17,15 @@ public static class SyncEndpoints
             .Produces<IEnumerable<ContinueWatchingVM>>(StatusCodes.Status200OK);
 
         group.MapPut("/profiles/{profileId:guid}/continue-watching/{mediaItemId:guid}/hide", HideFromContinueWatchingAsync)
+            .RequireOpenableMedia("mediaItemId")
             .WithName("HideFromContinueWatching");
 
         return group;
     }
 
-    private static async Task<IResult> GetContinueWatchingAsync(Guid profileId, ISyncAndStateManager manager, int limit = 10)
+    private static async Task<IResult> GetContinueWatchingAsync(Guid profileId, ClaimsPrincipal user, ISyncAndStateManager manager, int limit = 10)
     {
-        var feed = await manager.GetContinueWatchingFeedAsync(profileId, limit);
+        var feed = await manager.GetContinueWatchingFeedAsync(profileId, user.GetMediaAccessFilter(), limit);
         return Results.Ok(feed);
     }
 

@@ -40,7 +40,7 @@ public class AiPlaylistServiceTests
             .Returns(_ => Enumerable.Range(0, 40).Select(i => new AiTrackCandidate(Guid.NewGuid(), $"artist{i % 10}", "/art.jpg")).ToList());
         _openAi.EmbedAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns(ci => ci.Arg<IReadOnlyList<string>>().Select(_ => (float[]?)new[] { 0.5f, 0.5f }).ToList());
-        _repo.GetTrackArtAsync(Arg.Any<IReadOnlyCollection<Guid>>()).Returns(new List<AiTrackCandidate>());
+        _repo.GetTrackArtAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<MusicAccessFilter>()).Returns(new List<AiTrackCandidate>());
     }
 
     private void Server(bool on = true, bool requests = true, int perDay = 10) =>
@@ -315,7 +315,7 @@ public class AiPlaylistServiceTests
     {
         _me.AiMusicPlaylistsEnabled = false;
 
-        var vm = await Service().GetForProfileAsync(_me.Id);
+        var vm = await Service().GetForProfileAsync(_me.Id, MusicAccessFilter.Unrestricted);
 
         vm.Enabled.Should().BeFalse();
         await _repo.DidNotReceive().GetAiMixesAsync(Arg.Any<Guid>());
@@ -329,7 +329,7 @@ public class AiPlaylistServiceTests
         _repo.GetAiMixesAsync(_me.Id).Returns(new List<GeneratedMix> { stillIn, optedOut });
         _repo.GetBlendPartnersAsync(_me.Id).Returns(new List<BlendPartner> { new(_sam.Id, "Sam", null) });
 
-        var vm = await Service().GetForProfileAsync(_me.Id);
+        var vm = await Service().GetForProfileAsync(_me.Id, MusicAccessFilter.Unrestricted);
 
         vm.Blends.Select(b => b.Name).Should().Equal("Andy + Sam");
         vm.Blends.Single().PartnerName.Should().Be("Sam");
@@ -576,7 +576,7 @@ public class AiPlaylistServiceTests
         var mix = new GeneratedMix { Name = "Cooking Night", Kind = GeneratedMixKind.Requested, ArtworkUrl = "/a.jpg", TrackOrder = tracks };
         _repo.GetAiMixesAsync(_me.Id).Returns(new List<GeneratedMix> { mix });
         _repo.GetBlendPartnersAsync(_me.Id).Returns(new List<BlendPartner>());
-        _repo.GetTrackArtAsync(Arg.Any<IReadOnlyCollection<Guid>>()).Returns(new List<AiTrackCandidate>
+        _repo.GetTrackArtAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<MusicAccessFilter>()).Returns(new List<AiTrackCandidate>
         {
             new(tracks[0], "A", "/a.jpg"),
             new(tracks[1], "A", "/a2.jpg"),
@@ -586,7 +586,7 @@ public class AiPlaylistServiceTests
             new(tracks[5], "E", "/e.jpg"),
         });
 
-        var vm = await Service().GetForProfileAsync(_me.Id);
+        var vm = await Service().GetForProfileAsync(_me.Id, MusicAccessFilter.Unrestricted);
 
         vm.Requests.Single().ArtworkUrls.Should().Equal("/a.jpg", "/b.jpg", "/c.jpg", "/d.jpg");
     }

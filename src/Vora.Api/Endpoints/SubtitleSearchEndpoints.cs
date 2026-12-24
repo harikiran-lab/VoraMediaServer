@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Vora.Application.Subtitles;
 using Vora.Application.Subtitles.ViewModels;
+using Vora.Api.Extensions;
 
 namespace Vora.Api.Endpoints;
 
@@ -8,7 +9,7 @@ public static class SubtitleSearchEndpoints
 {
     public static RouteGroupBuilder MapSubtitleSearchEndpoints(this IEndpointRouteBuilder routes)
     {
-        var group = routes.MapGroup("/api/media").WithTags("Subtitle Search").RequireAuthorization();
+        var group = routes.MapGroup("/api/media").WithTags("Subtitle Search").RequireAuthorization().RequireOpenableMedia();
 
         group.MapGet("/{id:guid}/subtitles/search", SearchAsync)
             .WithName("SearchSubtitles")

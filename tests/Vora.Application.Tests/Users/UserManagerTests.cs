@@ -354,7 +354,7 @@ public class UserManagerTests
 
         var act = async () => await _manager.UpdateUserAccessAsync(
             Guid.NewGuid(), false, new List<Guid>(), false, null, false, false,
-            false, new List<Guid>(), false, 0, false, false);
+            false, new List<Guid>(), false, 0, false, false, true, true);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*User not found*");
     }
@@ -378,12 +378,15 @@ public class UserManagerTests
             hasAllIptvAccess: false,
             allowedIptvPlaylists: new List<Guid> { Guid.NewGuid() },
             canRecordLiveTv: false, dvrStorageQuotaBytes: 0,
-            canTimeshiftIptv: false, canAddCustomPodcastFeeds: false);
+            canTimeshiftIptv: false, canAddCustomPodcastFeeds: false,
+            canUseDiscover: false, canUseReleaseCalendar: false);
 
         admin.HasAllLibraryAccess.Should().BeTrue();
         admin.AllowedLibraryIds.Should().BeEmpty();
         admin.HasAllIptvAccess.Should().BeTrue();
         admin.AllowedIptvPlaylistIds.Should().BeEmpty();
+        admin.CanUseDiscover.Should().BeTrue();
+        admin.CanUseReleaseCalendar.Should().BeTrue();
     }
 
     [Fact]
@@ -401,12 +404,15 @@ public class UserManagerTests
             canRequest: true, requestApproval: null, legacyAutoApprove: false, enableAiRecommendations: true,
             hasAllIptvAccess: false, allowedIptvPlaylists: iptvIds,
             canRecordLiveTv: true, dvrStorageQuotaBytes: 100,
-            canTimeshiftIptv: true, canAddCustomPodcastFeeds: true);
+            canTimeshiftIptv: true, canAddCustomPodcastFeeds: true,
+            canUseDiscover: false, canUseReleaseCalendar: true);
 
         user.HasAllLibraryAccess.Should().BeFalse();
         user.AllowedLibraryIds.Should().BeEquivalentTo(libIds);
         user.HasAllIptvAccess.Should().BeFalse();
         user.AllowedIptvPlaylistIds.Should().BeEquivalentTo(iptvIds);
+        user.CanUseDiscover.Should().BeFalse();
+        user.CanUseReleaseCalendar.Should().BeTrue();
     }
 
     [Fact]
@@ -423,7 +429,8 @@ public class UserManagerTests
             canRequest: true, requestApproval: null, legacyAutoApprove: false, enableAiRecommendations: false,
             hasAllIptvAccess: true, allowedIptvPlaylists: new List<Guid>(),
             canRecordLiveTv: false, dvrStorageQuotaBytes: 0,
-            canTimeshiftIptv: false, canAddCustomPodcastFeeds: false);
+            canTimeshiftIptv: false, canAddCustomPodcastFeeds: false,
+            canUseDiscover: true, canUseReleaseCalendar: true);
 
         user.AccessTemplateId.Should().BeNull();
         await _repo.Received(1).UpdateUserAsync(user);

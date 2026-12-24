@@ -7,10 +7,12 @@ public class ServerPlaybackTracker : IServerPlaybackTracker
     private static readonly TimeSpan SessionTtl = TimeSpan.FromSeconds(45);
 
     private readonly ConcurrentDictionary<Guid, ServerPlaybackSessionVM> _sessions = new();
+    private readonly ConcurrentDictionary<Guid, Guid> _accounts = new();
 
     public void Heartbeat(ServerPlaybackHeartbeat heartbeat)
     {
         var now = DateTime.UtcNow;
+        _accounts[heartbeat.ProfileId] = heartbeat.AccountId;
         _sessions.AddOrUpdate(
             heartbeat.ProfileId,
             _ => new ServerPlaybackSessionVM
@@ -51,15 +53,20 @@ public class ServerPlaybackTracker : IServerPlaybackTracker
     public void Stop(Guid profileId)
     {
         _sessions.TryRemove(profileId, out _);
+        _accounts.TryRemove(profileId, out _);
     }
 
-    public List<ServerPlaybackSessionVM> GetActive(Guid? excludeProfileId)
+    public List<ServerPlaybackSessionVM> GetActive(Guid? excludeProfileId, Guid? onlyAccountId = null)
     {
         PruneExpired();
         var query = _sessions.Values.AsEnumerable();
         if (excludeProfileId.HasValue)
         {
             query = query.Where(s => s.ProfileId != excludeProfileId.Value);
+        }
+        if (onlyAccountId is Guid accountId)
+        {
+            query = query.Where(s => _accounts.TryGetValue(s.ProfileId, out var owner) && owner == accountId);
         }
         return query
             .OrderByDescending(s => s.LastHeartbeatAt)
@@ -75,6 +82,7 @@ public class ServerPlaybackTracker : IServerPlaybackTracker
             if (kv.Value.LastHeartbeatAt < cutoff)
             {
                 if (_sessions.TryRemove(kv.Key, out _)) removed++;
+                _accounts.TryRemove(kv.Key, out _);
             }
         }
         return removed;

@@ -5,6 +5,7 @@ using Vora.Application.Settings;
 using Vora.Application.Users;
 using Vora.Domain.Entities.Iptv;
 using Vora.Domain.Enums;
+using Vora.Domain.Entities.Users;
 
 namespace Vora.Application.Iptv;
 
@@ -19,6 +20,7 @@ public interface IDvrManager
     Task DeleteRecordingAsync(Guid sessionId);
     Task StopRecordingAsync(Guid sessionId);
     Task CancelSeriesAsync(Guid sessionId);
+    Task<LiveTvPermissionsVM> GetPermissionsAsync(Guid profileId);
 }
 
 public class DvrManager : IDvrManager
@@ -54,7 +56,7 @@ public class DvrManager : IDvrManager
             throw new UnauthorizedAccessException("Profile not found.");
         }
 
-        if (!profile.IsAdmin && !profile.CanRecordLiveTv)
+        if (!LiveTvPermissions.CanRecord(await _repository.GetUserWithQuotaAsync(profile.UserId), profile))
         {
             throw new UnauthorizedAccessException("This profile does not have DVR permissions.");
         }
@@ -73,6 +75,11 @@ public class DvrManager : IDvrManager
                 ?? throw new NothingToRecordException($"The guide lists nothing on {channel.Name} to record now or later.");
             programId = program.Id;
             title = program.Title;
+        }
+
+        if (!isSeries && GuideProgram(channel.ExternalChannelId, programId) is { } chosen && !LiveTvPermissions.AllowsProgram(profile, chosen))
+        {
+            throw new UnauthorizedAccessException("This programme is rated beyond what the profile may watch.");
         }
 
         var existing = await _repository.FindActiveScheduleAsync(profileId, channelId, title, programId, isSeries);
@@ -121,6 +128,7 @@ public class DvrManager : IDvrManager
         var epgData = _epgService.GetProgramsForChannels(requestedChannelIds, startTime, endTime);
 
         var newSessionsCreated = 0;
+        var recorders = new Dictionary<Guid, UserProfile?>();
 
         foreach (var channelGroup in schedulesByChannel)
         {
@@ -129,9 +137,11 @@ public class DvrManager : IDvrManager
 
             foreach (var schedule in channelGroup)
             {
+                if (await RecorderAsync(schedule, recorders) is not { } recorder) continue;
+
                 foreach (var program in programs)
                 {
-                    if (!IsScheduleMatch(schedule, program)) continue;
+                    if (!IsScheduleMatch(schedule, program) || !LiveTvPermissions.AllowsProgram(recorder, program)) continue;
 
                     var exists = await _repository.SessionExistsForProgramAsync(schedule.Id, program.Id);
                     if (exists) continue;
@@ -287,6 +297,35 @@ public class DvrManager : IDvrManager
         await _repository.CreateRecordingSessionAsync(session);
         _logger.LogInformation("[DVR] Queued session for '{Title}' starting at {StartTime}.", session.Title, session.StartTime.ToLocalTime());
         return true;
+    }
+
+    public Task<LiveTvPermissionsVM> GetPermissionsAsync(Guid profileId) =>
+        LiveTvPermissions.ForProfileAsync(_repository, profileId);
+
+    private async Task<UserProfile?> RecorderAsync(IptvRecordingSchedule schedule, Dictionary<Guid, UserProfile?> recorders)
+    {
+        var key = schedule.ProfileId;
+        if (recorders.TryGetValue(key, out var known)) return known;
+
+        var profile = await _repository.GetUserProfileAsync(key);
+        var allowed = profile != null
+            && LiveTvPermissions.CanRecord(await _repository.GetUserWithQuotaAsync(profile.UserId), profile)
+            && await IptvPlaylistAccess.AllowsAsync(_userManager, profile.UserId, profile.Id, schedule.Channel.PlaylistId);
+        if (!allowed)
+        {
+            _logger.LogInformation("[DVR] Not recording '{Title}': profile {ProfileId} may no longer record it.", schedule.Title, key);
+        }
+
+        recorders[key] = allowed ? profile : null;
+        return recorders[key];
+    }
+
+    private IptvProgramDto? GuideProgram(string externalChannelId, string? programId)
+    {
+        if (string.IsNullOrEmpty(programId)) return null;
+        var now = DateTime.UtcNow;
+        return _epgService.GetProgramsForChannels([externalChannelId], now.AddDays(-1), now.AddDays(SessionLookaheadDays))
+            .GetValueOrDefault(externalChannelId)?.FirstOrDefault(p => p.Id == programId);
     }
 
     private IptvProgramDto? ProgramToRecord(string externalChannelId, string title)

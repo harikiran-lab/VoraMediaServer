@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Vora.Api.Tests.Infra;
+using Vora.Application.Media;
 using Vora.Application.Sync;
 using Vora.Application.Sync.ViewModels;
 using Vora.Domain.Entities.Users;
@@ -24,7 +25,7 @@ public sealed class SyncEndpointOwnershipTests : IClassFixture<VoraApiTestFactor
             services.RemoveAll<ISyncAndStateManager>();
             services.AddSingleton(_manager);
         }));
-        _manager.GetContinueWatchingFeedAsync(Arg.Any<Guid>(), Arg.Any<int>())
+        _manager.GetContinueWatchingFeedAsync(Arg.Any<Guid>(), Arg.Any<MediaAccessFilter>(), Arg.Any<int>())
             .Returns(Enumerable.Empty<ContinueWatchingVM>());
     }
 
@@ -65,7 +66,7 @@ public sealed class SyncEndpointOwnershipTests : IClassFixture<VoraApiTestFactor
         using var response = await ContinueWatchingAsync(client, victimProfile);
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        await _manager.DidNotReceiveWithAnyArgs().GetContinueWatchingFeedAsync(default, default);
+        await _manager.DidNotReceiveWithAnyArgs().GetContinueWatchingFeedAsync(default, MediaAccessFilter.Everything, default);
     }
 
     [Fact]
@@ -101,7 +102,7 @@ public sealed class SyncEndpointOwnershipTests : IClassFixture<VoraApiTestFactor
         using var response = await ContinueWatchingAsync(client, profileId);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        await _manager.Received(1).GetContinueWatchingFeedAsync(profileId, Arg.Any<int>());
+        await _manager.Received(1).GetContinueWatchingFeedAsync(profileId, Arg.Any<MediaAccessFilter>(), Arg.Any<int>());
     }
 
     [Fact]
@@ -127,7 +128,7 @@ public sealed class SyncEndpointOwnershipTests : IClassFixture<VoraApiTestFactor
         using var response = await ContinueWatchingAsync(client, otherProfile);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        await _manager.Received(1).GetContinueWatchingFeedAsync(otherProfile, Arg.Any<int>());
+        await _manager.Received(1).GetContinueWatchingFeedAsync(otherProfile, Arg.Any<MediaAccessFilter>(), Arg.Any<int>());
     }
 
     [Fact]

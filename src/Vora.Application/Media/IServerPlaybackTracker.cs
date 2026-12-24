@@ -4,12 +4,13 @@ public interface IServerPlaybackTracker
 {
     void Heartbeat(ServerPlaybackHeartbeat heartbeat);
     void Stop(Guid profileId);
-    List<ServerPlaybackSessionVM> GetActive(Guid? excludeProfileId);
+    List<ServerPlaybackSessionVM> GetActive(Guid? excludeProfileId, Guid? onlyAccountId = null);
 }
 
 public sealed class ServerPlaybackHeartbeat
 {
     public required Guid ProfileId { get; init; }
+    public Guid AccountId { get; init; }
     public required string ProfileName { get; init; }
     public string? ProfileImageUrl { get; init; }
     public required Guid TrackId { get; init; }

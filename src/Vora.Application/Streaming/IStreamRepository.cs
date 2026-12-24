@@ -13,6 +13,7 @@ public interface IStreamRepository
     Task<MediaStreamInfoDto?> GetMediaStreamInfoAsync(Guid mediaId);
     Task SaveVideoTrackGeometryAsync(IReadOnlyCollection<VideoTrackGeometry> tracks);
     Task<Guid> ResolvePlayableMediaIdAsync(Guid mediaId, Guid? profileId);
+    Task<bool> IsOpenableAsync(Guid mediaId, MediaAccessFilter access);
     Task<Guid> ResolveTitleIdAsync(Guid mediaId);
     Task<ProfileTitlePlaybackChoice?> GetRememberedChoiceAsync(Guid profileId, string deviceId, Guid titleId);
     Task<TrackPreferences?> GetTrackPreferencesAsync(Guid profileId);

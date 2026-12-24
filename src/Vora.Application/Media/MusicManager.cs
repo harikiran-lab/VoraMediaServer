@@ -49,16 +49,14 @@ public interface IMusicManager
 
     Task<List<MusicSearchResultVM>> SearchAsync(string query, MusicAccessFilter access, int limit);
 
-    Task<bool> SetTrackLikedAsync(Guid profileId, Guid trackId, bool liked);
+    Task<bool> SetTrackLikedAsync(Guid profileId, Guid trackId, bool liked, MusicAccessFilter access);
     Task<List<ArtistTrackVM>> GetLikedTracksAsync(Guid profileId, MusicAccessFilter access);
 
-    Task<SetMusicRatingResult> SetAlbumRatingAsync(Guid profileId, Guid albumId, decimal? rating, bool isAdmin);
-    Task<SetMusicRatingResult> SetArtistRatingAsync(Guid profileId, Guid artistId, decimal? rating, bool isAdmin);
+    Task<SetMusicRatingResult> SetAlbumRatingAsync(Guid profileId, Guid albumId, decimal? rating, bool isAdmin, MusicAccessFilter access);
+    Task<SetMusicRatingResult> SetArtistRatingAsync(Guid profileId, Guid artistId, decimal? rating, bool isAdmin, MusicAccessFilter access);
 
-    Task<LyricsResult?> GetTrackLyricsAsync(Guid trackId, MusicAccessFilter access, CancellationToken cancellationToken);
-
-    Task<RecordPlayOutcome> RecordTrackPlayAsync(Guid profileId, Guid trackId, int durationListenedSeconds, bool completed, MusicPlaySource source = MusicPlaySource.None, Guid? sourceId = null);
-    Task UpdateNowPlayingAsync(Guid profileId, Guid trackId, CancellationToken cancellationToken);
+    Task<RecordPlayOutcome> RecordTrackPlayAsync(Guid profileId, Guid trackId, int durationListenedSeconds, bool completed, MusicAccessFilter access, MusicPlaySource source = MusicPlaySource.None, Guid? sourceId = null);
+    Task UpdateNowPlayingAsync(Guid profileId, Guid trackId, MusicAccessFilter access, CancellationToken cancellationToken);
     Task<List<ArtistTrackVM>> GetRecentlyPlayedAsync(Guid profileId, MusicAccessFilter access, int limit);
     Task<List<ArtistTrackVM>> GetTopPlayedTracksAsync(Guid profileId, MusicAccessFilter access, int limit);
     Task<List<ArtistVM>> GetTopPlayedArtistsAsync(Guid profileId, MusicAccessFilter access, int limit);
@@ -108,20 +106,18 @@ public class MusicManager : IMusicManager
     private readonly IMusicRepository _repository;
     private readonly IUserRepository _userRepository;
     private readonly IEnumerable<IMusicArtworkProvider> _artworkProviders;
-    private readonly IEnumerable<ILyricsProvider> _lyricsProviders;
     private readonly IMusicDataSources _sources;
     private readonly IClientNotifier _notifier;
     private readonly Vora.Plugins.Interfaces.ITaskProgressReporter _progress;
     private readonly ILogger<MusicManager> _logger;
     private readonly string _artworkBasePath;
 
-    public MusicManager(IMusicRepository repository, IUserRepository userRepository, IEnumerable<IMusicArtworkProvider> artworkProviders, IEnumerable<ILyricsProvider> lyricsProviders, IMusicDataSources sources, IClientNotifier notifier, IOptions<StoragePathsOptions> storagePaths, Vora.Plugins.Interfaces.ITaskProgressReporter progress, ILogger<MusicManager> logger)
+    public MusicManager(IMusicRepository repository, IUserRepository userRepository, IEnumerable<IMusicArtworkProvider> artworkProviders, IMusicDataSources sources, IClientNotifier notifier, IOptions<StoragePathsOptions> storagePaths, Vora.Plugins.Interfaces.ITaskProgressReporter progress, ILogger<MusicManager> logger)
     {
         _progress = progress;
         _repository = repository;
         _userRepository = userRepository;
         _artworkProviders = artworkProviders;
-        _lyricsProviders = lyricsProviders;
         _sources = sources;
         _notifier = notifier;
         _logger = logger;
@@ -162,23 +158,25 @@ public class MusicManager : IMusicManager
         };
     }
 
-    public async Task<SetMusicRatingResult> SetAlbumRatingAsync(Guid profileId, Guid albumId, decimal? rating, bool isAdmin)
+    public async Task<SetMusicRatingResult> SetAlbumRatingAsync(Guid profileId, Guid albumId, decimal? rating, bool isAdmin, MusicAccessFilter access)
     {
         if (rating.HasValue && (rating.Value < 0m || rating.Value > 10m))
         {
             throw new ArgumentOutOfRangeException(nameof(rating), "Rating must be between 0 and 10.");
         }
+        if (access.IsRestricted && await _repository.GetAlbumByIdAsync(albumId, access) == null) return new SetMusicRatingResult { Found = false };
         var result = await _repository.SetAlbumRatingAsync(profileId, albumId, rating, isAdmin);
         if (result.Found) await _notifier.NotifyMusicAlbumUpdatedAsync(albumId);
         return result;
     }
 
-    public async Task<SetMusicRatingResult> SetArtistRatingAsync(Guid profileId, Guid artistId, decimal? rating, bool isAdmin)
+    public async Task<SetMusicRatingResult> SetArtistRatingAsync(Guid profileId, Guid artistId, decimal? rating, bool isAdmin, MusicAccessFilter access)
     {
         if (rating.HasValue && (rating.Value < 0m || rating.Value > 10m))
         {
             throw new ArgumentOutOfRangeException(nameof(rating), "Rating must be between 0 and 10.");
         }
+        if (access.IsRestricted && await _repository.GetArtistByIdAsync(artistId, access) == null) return new SetMusicRatingResult { Found = false };
         var result = await _repository.SetArtistRatingAsync(profileId, artistId, rating, isAdmin);
         if (result.Found) await _notifier.NotifyMusicArtistUpdatedAsync(artistId);
         return result;
@@ -710,8 +708,12 @@ public class MusicManager : IMusicManager
         return await _repository.SearchAsync(query.Trim(), access, limit);
     }
 
-    public Task<bool> SetTrackLikedAsync(Guid profileId, Guid trackId, bool liked) =>
-        _repository.SetTrackLikedAsync(profileId, trackId, liked);
+    public async Task<bool> SetTrackLikedAsync(Guid profileId, Guid trackId, bool liked, MusicAccessFilter access)
+    {
+        if (await _repository.GetTrackByIdAsync(trackId, access) == null) return false;
+        await _repository.SetTrackLikedAsync(profileId, trackId, liked);
+        return true;
+    }
 
     public async Task<List<ArtistTrackVM>> GetLikedTracksAsync(Guid profileId, MusicAccessFilter access)
     {
@@ -732,15 +734,15 @@ public class MusicManager : IMusicManager
         }).ToList();
     }
 
-    public async Task<RecordPlayOutcome> RecordTrackPlayAsync(Guid profileId, Guid trackId, int durationListenedSeconds, bool completed, MusicPlaySource source = MusicPlaySource.None, Guid? sourceId = null)
+    public async Task<RecordPlayOutcome> RecordTrackPlayAsync(Guid profileId, Guid trackId, int durationListenedSeconds, bool completed, MusicAccessFilter access, MusicPlaySource source = MusicPlaySource.None, Guid? sourceId = null)
     {
         // Looked up rather than taken from the scrobble info, which also comes
         // back null for a track that exists but carries no artist tag. Only a
         // genuinely missing track should stop the play being recorded.
-        var track = await _repository.GetTrackByIdAsync(trackId, MusicAccessFilter.Unrestricted);
+        var track = await _repository.GetTrackByIdAsync(trackId, access);
         if (track == null)
         {
-            _logger.LogDebug("Not recording a play of track {Track}, which no longer exists.", trackId);
+            _logger.LogDebug("Not recording a play of track {Track}, which no longer exists or is out of the profile's reach.", trackId);
             return RecordPlayOutcome.UnknownTrack;
         }
 
@@ -787,7 +789,7 @@ public class MusicManager : IMusicManager
             var accounts = await ScrobbleAccountsForAsync(profileId, CancellationToken.None);
             if (accounts.Count == 0) return;
 
-            var track = await ResolveScrobbleTrackAsync(trackId);
+            var track = await ResolveScrobbleTrackAsync(trackId, MusicAccessFilter.Unrestricted);
             if (track == null) return;
 
             var playedAt = DateTime.UtcNow;
@@ -809,14 +811,14 @@ public class MusicManager : IMusicManager
         }
     }
 
-    public async Task UpdateNowPlayingAsync(Guid profileId, Guid trackId, CancellationToken cancellationToken)
+    public async Task UpdateNowPlayingAsync(Guid profileId, Guid trackId, MusicAccessFilter access, CancellationToken cancellationToken)
     {
         try
         {
             var accounts = await ScrobbleAccountsForAsync(profileId, cancellationToken);
             if (accounts.Count == 0) return;
 
-            var track = await ResolveScrobbleTrackAsync(trackId);
+            var track = await ResolveScrobbleTrackAsync(trackId, access);
             if (track == null) return;
 
             foreach (var (provider, credential) in accounts)
@@ -851,9 +853,9 @@ public class MusicManager : IMusicManager
         return accounts;
     }
 
-    private async Task<ScrobbleTrack?> ResolveScrobbleTrackAsync(Guid trackId)
+    private async Task<ScrobbleTrack?> ResolveScrobbleTrackAsync(Guid trackId, MusicAccessFilter access)
     {
-        var track = await _repository.GetTrackByIdAsync(trackId, MusicAccessFilter.Unrestricted);
+        var track = await _repository.GetTrackByIdAsync(trackId, access);
         if (track == null) return null;
 
         Domain.Entities.Media.Album? album = null;
@@ -1170,44 +1172,6 @@ public class MusicManager : IMusicManager
         PopularitySource = t.PopularitySource,
         GlobalPlays = t.GlobalPlays
     };
-
-    public async Task<LyricsResult?> GetTrackLyricsAsync(Guid trackId, MusicAccessFilter access, CancellationToken cancellationToken)
-    {
-        var track = await _repository.GetTrackByIdAsync(trackId, access);
-        if (track == null) return null;
-
-        Domain.Entities.Media.Album? album = null;
-        if (track.AlbumId.HasValue)
-        {
-            album = await _repository.GetAlbumByIdAsync(track.AlbumId.Value, MusicAccessFilter.Unrestricted);
-        }
-
-        var artistName = album?.Artist?.Name ?? string.Empty;
-        var albumTitle = album?.Title;
-        var trackTitle = track.Title;
-        var duration = track.DurationSeconds;
-
-        if (string.IsNullOrWhiteSpace(artistName) || string.IsNullOrWhiteSpace(trackTitle)) return null;
-
-        var orderedProviders = _lyricsProviders
-            .OrderBy(p => string.Equals(p.ProviderName, "LRClib", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenBy(p => p.ProviderName, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var provider in orderedProviders)
-        {
-            try
-            {
-                var result = await provider.GetLyricsAsync(artistName, trackTitle, albumTitle, duration, cancellationToken);
-                if (result != null && result.HasAnyLyrics) return result;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Lyrics provider {Provider} failed for {Artist} / {Track}", provider.ProviderName, artistName, trackTitle);
-            }
-        }
-
-        return null;
-    }
 
     private static List<MusicArtworkResult> MergeAndDedupe(IEnumerable<IReadOnlyList<MusicArtworkResult>> results)
     {

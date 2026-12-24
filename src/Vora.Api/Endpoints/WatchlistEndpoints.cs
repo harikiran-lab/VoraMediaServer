@@ -43,12 +43,12 @@ public static class WatchlistEndpoints
         return routes;
     }
 
-    private static async Task<IResult> GetWatchlistAsync(ClaimsPrincipal user, IWatchlistManager manager)
+    private static async Task<IResult> GetWatchlistAsync(ClaimsPrincipal user, IWatchlistManager manager, IRequestManager requests)
     {
         var profileId = user.GetProfileId();
         if (profileId == null) return Results.Unauthorized();
 
-        return Results.Ok(await manager.GetWatchlistAsync(profileId.Value));
+        return Results.Ok(await manager.GetWatchlistAsync(profileId.Value, await user.GetMediaViewerAsync(requests)));
     }
 
     private static async Task<IResult> CheckWatchlistAsync(

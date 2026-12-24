@@ -31,7 +31,6 @@ public class RecordTrackPlayGateTests
             _repository,
             Substitute.For<IUserRepository>(),
             Array.Empty<IMusicArtworkProvider>(),
-            Array.Empty<ILyricsProvider>(),
             MusicDataSourcesFixture.None(),
             _notifier,
             Options.Create(new StoragePathsOptions()),
@@ -44,7 +43,7 @@ public class RecordTrackPlayGateTests
             .Returns(new Track { Id = _trackId, Title = "Liar", Artist = "Britney Spears", DurationSeconds = seconds });
 
     private Task<RecordPlayOutcome> Play(int secondsListened, bool completed = false) =>
-        _manager.RecordTrackPlayAsync(_profileId, _trackId, secondsListened, completed);
+        _manager.RecordTrackPlayAsync(_profileId, _trackId, secondsListened, completed, MusicAccessFilter.Unrestricted);
 
     // The case that started this: thirty seconds of a two-minute song used to be
     // stored as a play worth exactly as much as hearing the whole thing.
@@ -145,7 +144,7 @@ public class RecordTrackPlayGateTests
         GivenTrackOfLength(200);
         var mixId = Guid.NewGuid();
 
-        await _manager.RecordTrackPlayAsync(_profileId, _trackId, 200, true, MusicPlaySource.Mix, mixId);
+        await _manager.RecordTrackPlayAsync(_profileId, _trackId, 200, true, MusicAccessFilter.Unrestricted, MusicPlaySource.Mix, mixId);
 
         await _repository.Received(1).RecordPlayAsync(_profileId, _trackId, 200, true, MusicPlaySource.Mix, mixId);
     }

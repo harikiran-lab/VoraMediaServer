@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
+using Vora.Api.Extensions;
 using Vora.Application.Actors;
 using Vora.Application.Actors.Requests;
 using Vora.Application.Actors.ViewModels;
@@ -23,9 +25,9 @@ public static class ActorEndpoints
         return group;
     }
 
-    private static async Task<IResult> GetActorAsync(Guid id, IActorManager manager)
+    private static async Task<IResult> GetActorAsync(Guid id, ClaimsPrincipal user, IActorManager manager)
     {
-        var actor = await manager.GetActorProfileAsync(id);
+        var actor = await manager.GetActorProfileAsync(id, user.GetMediaAccessFilter());
         return actor == null
             ? Results.NotFound(new { Message = "Actor not found." })
             : Results.Ok(actor);

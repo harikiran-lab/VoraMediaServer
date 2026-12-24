@@ -184,6 +184,8 @@ public class MusicAccessFilter
 
     public bool BlockUnratedContent { get; init; }
 
+    public bool IsRestricted => !HasAllLibraryAccess || !HasAllRatings || BlockUnratedContent;
+
     public static MusicAccessFilter Unrestricted => new();
 }
 

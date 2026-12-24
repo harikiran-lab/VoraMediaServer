@@ -26,7 +26,7 @@ public static class MediaEndpoints
 
     private static void MapMediaItemEndpoints(IEndpointRouteBuilder routes)
     {
-        var readGroup = routes.MapGroup("/api/media").WithTags("Media").RequireAuthorization();
+        var readGroup = routes.MapGroup("/api/media").WithTags("Media").RequireAuthorization().RequireOpenableMedia();
 
         readGroup.MapGet("/{id:guid}", GetMediaItemAsync)
             .WithName("GetMediaItem")
@@ -118,7 +118,7 @@ public static class MediaEndpoints
 
     private static void MapSeasonEndpoints(IEndpointRouteBuilder routes)
     {
-        var readGroup = routes.MapGroup("/api/seasons").WithTags("Seasons").RequireAuthorization();
+        var readGroup = routes.MapGroup("/api/seasons").WithTags("Seasons").RequireAuthorization().RequireOpenableMedia();
 
         readGroup.MapGet("/{id:guid}", GetSeasonAsync)
             .Produces<SeasonDetailsVM>(StatusCodes.Status200OK)
@@ -193,7 +193,7 @@ public static class MediaEndpoints
         ClaimsPrincipal user,
         IUserMediaStateManager manager)
     {
-        var result = await manager.GetUpNextAsync(id, contextType, contextId, user.GetProfileId());
+        var result = await manager.GetUpNextAsync(id, contextType, contextId, user.GetProfileId(), user.GetMediaAccessFilter());
         return Results.Ok(result);
     }
 
@@ -333,9 +333,9 @@ public static class MediaEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> GetSeasonAsync(Guid id, IMediaManager manager)
+    private static async Task<IResult> GetSeasonAsync(Guid id, ClaimsPrincipal user, IMediaManager manager)
     {
-        var season = await manager.GetSeasonDetailsAsync(id);
+        var season = await manager.GetSeasonDetailsAsync(id, user.GetMediaAccessFilter());
         return season == null ? Results.NotFound() : Results.Ok(season);
     }
 

@@ -77,11 +77,17 @@ public class IptvRepository : IIptvRepository
     // count: a playlist whose channels are all hidden shows an empty page.
     // Failing that, a playlist with an M3U URL that has not been scanned yet
     // counts, so adding a source lights the feature up before the first sync.
-    public async Task<(bool Tv, bool Radio)> GetSourceAvailabilityAsync(CancellationToken cancellationToken = default)
+    public Task<(bool Tv, bool Radio)> GetSourceAvailabilityAsync(CancellationToken cancellationToken = default) =>
+        SourceAvailabilityAsync(null, cancellationToken);
+
+    public Task<(bool Tv, bool Radio)> GetSourceAvailabilityAsync(IReadOnlyCollection<Guid> playlistIds, CancellationToken cancellationToken = default) =>
+        playlistIds.Count == 0 ? Task.FromResult((false, false)) : SourceAvailabilityAsync(playlistIds.ToList(), cancellationToken);
+
+    private async Task<(bool Tv, bool Radio)> SourceAvailabilityAsync(List<Guid>? onlyPlaylistIds, CancellationToken cancellationToken)
     {
         var playlists = await _context.IptvPlaylists
             .AsNoTracking()
-            .Where(p => p.IsActive)
+            .Where(p => p.IsActive && (onlyPlaylistIds == null || onlyPlaylistIds.Contains(p.Id)))
             .Select(p => new { p.Id, p.DefaultChannelKind, p.M3uUrl, p.SourceType, p.ServerUrl })
             .ToListAsync(cancellationToken);
 

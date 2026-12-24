@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+using Vora.Api.Extensions;
 using Vora.Application.Requests;
 using Vora.Application.Requests.Dtos;
 using Vora.Application.Requests.ViewModels;
@@ -63,9 +65,9 @@ public static class RequestEndpoints
     private static async Task<IResult> GetPendingCountAsync(IRequestManager manager) =>
         Results.Ok(new RequestQueueCountVM { Pending = await manager.GetPendingCountAsync() });
 
-    private static async Task<IResult> GetRequestStatusAsync([FromQuery] string externalId, [FromQuery] string type, IRequestManager manager)
+    private static async Task<IResult> GetRequestStatusAsync([FromQuery] string externalId, [FromQuery] string type, ClaimsPrincipal user, IRequestManager manager)
     {
-        var status = await manager.GetRequestStatusAsync(externalId, type);
+        var status = await manager.GetRequestStatusAsync(externalId, type, await user.GetMediaViewerAsync(manager));
         return Results.Ok(new RequestStatusVM { Status = status });
     }
 

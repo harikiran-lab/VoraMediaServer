@@ -29,7 +29,7 @@ public class ExtraPreviewTests
 
     public ExtraPreviewTests()
     {
-        var stream = new MediaStreamInfoDto { Id = _extraId, Parts = [new MediaPartStreamInfoDto { Id = Guid.NewGuid(), Resolution = "1080p" }] };
+        var stream = new MediaStreamInfoDto { Id = _extraId, Parts = [new MediaPartStreamInfoDto { Id = Guid.NewGuid(), FilePath = ExtraFiles.OnDisk, Resolution = "1080p" }] };
         _repository.GetClientDeviceAsync(DeviceId).Returns(_device);
         _repository.CreateSessionAsync(Arg.Any<StreamSession>()).Returns(call => call.Arg<StreamSession>());
         _repository.GetNowPlayingSessionsAsync(Arg.Any<DateTime>()).Returns([]);
@@ -143,10 +143,39 @@ public class ExtraPreviewTests
     }
 
     [Fact]
+    public async Task An_extra_whose_file_was_deleted_is_not_found_and_starts_nothing()
+    {
+        var gone = new MediaPartStreamInfoDto { Id = Guid.NewGuid(), FilePath = Path.Combine(Path.GetTempPath(), "vora-gone-" + Guid.NewGuid().ToString("N"), "trailer.mp4") };
+        _repository.GetExtraStreamInfoAsync(_extraId).Returns(_ => new MediaStreamInfoDto { Id = _extraId, Parts = [gone] });
+
+        var preview = () => Manager().StartExtraPreviewAsync(_extraId, DeviceId, Guid.NewGuid(), Guid.NewGuid());
+        var opened = () => Manager().StartExtraSessionAsync(_extraId, DeviceId, Guid.NewGuid(), Guid.NewGuid(), 0);
+
+        await preview.Should().ThrowAsync<InvalidOperationException>().WithMessage("Extra not found.");
+        await opened.Should().ThrowAsync<InvalidOperationException>().WithMessage("Extra not found.");
+        await _repository.DidNotReceive().CreateSessionAsync(Arg.Any<StreamSession>());
+        await _repository.DidNotReceive().EndActiveSessionsForDeviceAsync(Arg.Any<Guid>());
+    }
+
+    [Fact]
+    public async Task An_extra_plays_the_file_it_still_has_when_another_was_deleted()
+    {
+        var kept = new MediaPartStreamInfoDto { Id = Guid.NewGuid(), FilePath = ExtraFiles.OnDisk };
+        var gone = new MediaPartStreamInfoDto { Id = Guid.NewGuid(), FilePath = Path.Combine(Path.GetTempPath(), "vora-gone-" + Guid.NewGuid().ToString("N"), "trailer.mp4") };
+        _repository.GetExtraStreamInfoAsync(_extraId).Returns(new MediaStreamInfoDto { Id = _extraId, Parts = [gone, kept] });
+
+        var started = await Manager().StartExtraPreviewAsync(_extraId, DeviceId, Guid.NewGuid(), Guid.NewGuid());
+
+        started.Should().NotBeNull();
+        var judged = _decisions.ReceivedCalls().Single(call => call.GetMethodInfo().Name == nameof(IBestPathDecisionManager.DetermineBestPathAsync)).GetArguments()[1];
+        judged.Should().BeOfType<MediaStreamInfoDto>().Which.Parts.Select(p => p.Id).Should().Equal(kept.Id);
+    }
+
+    [Fact]
     public async Task A_trailer_scanned_before_marks_were_stored_is_read_once_and_judged_by_its_mark()
     {
         var track = new TrackStreamInfoDto { Id = Guid.NewGuid(), StreamIndex = 0, Codec = "hevc", Width = 1920, Height = 1080 };
-        var part = new MediaPartStreamInfoDto { Id = Guid.NewGuid(), FilePath = "/movies/Minions/Trailers/trailer.mp4", Container = "mp4", VideoTracks = [track] };
+        var part = new MediaPartStreamInfoDto { Id = Guid.NewGuid(), FilePath = ExtraFiles.OnDisk, Container = "mp4", VideoTracks = [track] };
         _repository.GetExtraStreamInfoAsync(_extraId).Returns(new MediaStreamInfoDto { Id = _extraId, Parts = [part] });
         _analyzer.ReadVideoStreamsAsync(part.FilePath, Arg.Any<CancellationToken>()).Returns([new VideoStreamFacts(0, 1920, 1080, 23.976, null, CodecTag: "hev1")]);
         Decide(StreamStrategy.Remux);

@@ -1,3 +1,4 @@
+using Vora.Application.Media;
 using System.Linq.Expressions;
 using Vora.Application.Analysis;
 using Vora.Application.Collections;
@@ -41,9 +42,9 @@ public class CollectionManagerHiddenTests
     {
         LibraryHolds(Summary("John Wick Collection", 4, 4, hidden: true, systemGenerated: true), Summary("Marvel", 30, 30));
 
-        (await Manager().GetLibraryCollectionsAsync(_library, true, new List<Guid>())).Select(c => c.Title).Should().Equal("Marvel");
+        (await Manager().GetLibraryCollectionsAsync(_library, MediaAccessFilter.Everything)).Select(c => c.Title).Should().Equal("Marvel");
 
-        var forAdmin = (await Manager().GetLibraryCollectionsAsync(_library, true, new List<Guid>(), includeHidden: true)).ToList();
+        var forAdmin = (await Manager().GetLibraryCollectionsAsync(_library, MediaAccessFilter.Everything, includeHidden: true)).ToList();
         forAdmin.Single(c => c.Title == "John Wick Collection").HiddenReason.Should().Be(CollectionHiddenReason.Hidden);
         forAdmin.Single(c => c.Title == "Marvel").HiddenReason.Should().BeNull();
     }
@@ -53,9 +54,9 @@ public class CollectionManagerHiddenTests
     {
         GlobalHolds(Summary("John Wick", 5, 0, hidden: true), Summary("Marvel", 30, 0));
 
-        (await Manager().GetGlobalCollectionsAsync(true, new List<Guid>())).Select(c => c.Title).Should().Equal("Marvel");
+        (await Manager().GetGlobalCollectionsAsync(MediaAccessFilter.Everything)).Select(c => c.Title).Should().Equal("Marvel");
 
-        var forAdmin = (await Manager().GetGlobalCollectionsAsync(true, new List<Guid>(), includeHidden: true)).ToList();
+        var forAdmin = (await Manager().GetGlobalCollectionsAsync(MediaAccessFilter.Everything, includeHidden: true)).ToList();
         forAdmin.Single(c => c.Title == "John Wick").HiddenReason.Should().Be(CollectionHiddenReason.Hidden);
     }
 
@@ -65,7 +66,7 @@ public class CollectionManagerHiddenTests
         // Four films in this library and The Continental in the shows library.
         LibraryHolds(Summary("John Wick", 5, 4));
 
-        var shown = (await Manager().GetLibraryCollectionsAsync(_library, true, new List<Guid>())).Single();
+        var shown = (await Manager().GetLibraryCollectionsAsync(_library, MediaAccessFilter.Everything)).Single();
 
         shown.ItemCount.Should().Be(5);
         shown.HiddenReason.Should().BeNull();
@@ -76,7 +77,7 @@ public class CollectionManagerHiddenTests
     {
         LibraryHolds(Summary("Star Wars Universe", 31, 0), Summary("Marvel", 30, 30));
 
-        (await Manager().GetLibraryCollectionsAsync(_library, true, new List<Guid>())).Select(c => c.Title).Should().Equal("Marvel");
+        (await Manager().GetLibraryCollectionsAsync(_library, MediaAccessFilter.Everything)).Select(c => c.Title).Should().Equal("Marvel");
     }
 
     [Theory]

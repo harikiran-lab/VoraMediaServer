@@ -19,7 +19,7 @@ public interface IMediaManager
     Task<MediaDetailsVM?> GetMediaItemAsync(Guid id, Guid? profileId, bool hasAllAccess, List<Guid> allowedLibs, List<string> allowedMovieRatings, List<string> allowedTvRatings, bool blockUnrated);
     Task<IEnumerable<LibraryItemVM>> GetLibraryContentAsync(Guid libraryId, Guid? profileId, bool hasAllAccess, List<Guid> allowedLibs, List<string> allowedMovieRatings, List<string> allowedTvRatings, bool blockUnrated);
     Task<MediaDetailsVM?> GetMediaItemAsync(Guid id);
-    Task<SeasonDetailsVM?> GetSeasonDetailsAsync(Guid seasonId);
+    Task<SeasonDetailsVM?> GetSeasonDetailsAsync(Guid seasonId, MediaAccessFilter access);
     Task<List<MediaMarkerVM>> GetMarkersAsync(Guid mediaItemId);
     Task ReplaceMarkersAsync(Guid mediaItemId, IEnumerable<MediaMarkerVM> markers);
     Task<bool> GetMarkersLockedAsync(Guid mediaItemId);
@@ -79,8 +79,24 @@ public class MediaManager : IMediaManager
         _logger = logger;
     }
 
-    public async Task<MediaDetailsVM?> GetMediaItemAsync(Guid id, Guid? profileId, bool hasAllAccess, List<Guid> allowedLibs, List<string> allowedMovieRatings, List<string> allowedTvRatings, bool blockUnrated) =>
-        Shown(await _repository.GetMediaDetailsAsync(id, profileId, hasAllAccess, allowedLibs, allowedMovieRatings, allowedTvRatings, blockUnrated));
+    public async Task<MediaDetailsVM?> GetMediaItemAsync(Guid id, Guid? profileId, bool hasAllAccess, List<Guid> allowedLibs, List<string> allowedMovieRatings, List<string> allowedTvRatings, bool blockUnrated)
+    {
+        var details = Shown(await _repository.GetMediaDetailsAsync(id, profileId, hasAllAccess, allowedLibs, allowedMovieRatings, allowedTvRatings, blockUnrated));
+        var access = new MediaAccessFilter
+        {
+            HasAllLibraryAccess = hasAllAccess,
+            AllowedLibraryIds = allowedLibs,
+            AllowedMovieRatings = allowedMovieRatings,
+            AllowedTvRatings = allowedTvRatings,
+            BlockUnratedContent = blockUnrated
+        };
+        if (details == null || !access.IsRestricted() || details.Seasons.Count + details.Episodes.Count == 0) return details;
+
+        var openable = await _repository.GetAccessibleIdsAsync(details.Seasons.Select(s => s.Id).Concat(details.Episodes.Select(e => e.Id)), access);
+        details.Seasons = details.Seasons.Where(s => openable.Contains(s.Id)).ToList();
+        details.Episodes = details.Episodes.Where(e => openable.Contains(e.Id)).ToList();
+        return details;
+    }
 
     public async Task<IEnumerable<LibraryItemVM>> GetLibraryContentAsync(Guid libraryId, Guid? profileId, bool hasAllAccess, List<Guid> allowedLibs, List<string> allowedMovieRatings, List<string> allowedTvRatings, bool blockUnrated)
     {
@@ -129,10 +145,16 @@ public class MediaManager : IMediaManager
         (details.ThirdPartyRating2Name, details.ThirdPartyRating2) = (shown.Rating2Name, shown.Rating2);
     }
 
-    public async Task<SeasonDetailsVM?> GetSeasonDetailsAsync(Guid seasonId)
+    public async Task<SeasonDetailsVM?> GetSeasonDetailsAsync(Guid seasonId, MediaAccessFilter access)
     {
         var season = await _repository.GetProjectedAsync(seasonId, SeasonDetailsVM.Projection);
-        if (season != null) season.UpcomingEpisodesJson = await WithoutHeldUpcomingAsync(season.UpcomingEpisodesJson, season.TvShowId);
+        if (season == null) return null;
+        season.UpcomingEpisodesJson = await WithoutHeldUpcomingAsync(season.UpcomingEpisodesJson, season.TvShowId);
+        if (access.IsRestricted())
+        {
+            var openable = await _repository.GetAccessibleIdsAsync(season.Episodes.Select(e => e.Id), access);
+            season.Episodes = season.Episodes.Where(e => openable.Contains(e.Id)).ToList();
+        }
         return season;
     }
 

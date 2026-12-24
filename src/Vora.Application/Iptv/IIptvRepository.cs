@@ -13,6 +13,7 @@ public interface IIptvRepository
     Task<IptvPlaylist?> GetPlaylistByIdAsync(Guid id);
     Task<List<IptvChannel>> GetActiveChannelsAsync(CancellationToken cancellationToken);
     Task<(bool Tv, bool Radio)> GetSourceAvailabilityAsync(CancellationToken cancellationToken = default);
+    Task<(bool Tv, bool Radio)> GetSourceAvailabilityAsync(IReadOnlyCollection<Guid> playlistIds, CancellationToken cancellationToken = default);
     Task AddPlaylistAsync(IptvPlaylist playlist);
     Task UpdatePlaylistAsync(IptvPlaylist playlist);
     Task DeletePlaylistAsync(Guid id);

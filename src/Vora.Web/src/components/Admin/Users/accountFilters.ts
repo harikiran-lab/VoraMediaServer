@@ -111,6 +111,8 @@ export function featureLabels(grant: AccessGrant, hasLiveTv: boolean): string[] 
     if (grant.canRequestMedia) labels.push(requestFeatureLabel(grant.requestApproval));
     if (grant.enableAiRecommendations) labels.push('AI');
     if (grant.canAddCustomPodcastFeeds) labels.push('Podcast feeds');
+    if (!grant.canUseDiscover) labels.push('No Discover');
+    if (!grant.canUseReleaseCalendar) labels.push('No calendar');
     return labels;
 }
 

@@ -46,7 +46,14 @@ public class SearchManager(ISearchRepository repository, IMusicManager musicMana
         cancellationToken.ThrowIfCancellationRequested();
         var actors = await repository.SearchActorsAsync(query, limitPerCategory);
         cancellationToken.ThrowIfCancellationRequested();
-        var collections = await repository.SearchCollectionsAsync(query, limitPerCategory, hasAllAccess, allowedLibs, await calendar.TodayAsync());
+        var collections = await repository.SearchCollectionsAsync(query, limitPerCategory, new MediaAccessFilter
+        {
+            HasAllLibraryAccess = hasAllAccess,
+            AllowedLibraryIds = allowedLibs,
+            AllowedMovieRatings = allowedMovieRatings,
+            AllowedTvRatings = allowedTvRatings,
+            BlockUnratedContent = blockUnrated
+        }, await calendar.TodayAsync());
         cancellationToken.ThrowIfCancellationRequested();
 
         var musicAccess = new MusicAccessFilter

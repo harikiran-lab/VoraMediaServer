@@ -118,7 +118,8 @@ public static class MusicEndpoints
         group.MapDelete("/tracks/{trackId:guid}/like", UnlikeTrackAsync)
             .RequireAuthorization()
             .WithName("UnlikeTrack")
-            .Produces(StatusCodes.Status204NoContent);
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status404NotFound);
         group.MapGet("/likes", GetLikedTracksAsync)
             .RequireAuthorization()
             .WithName("GetLikedTracks")
@@ -163,7 +164,8 @@ public static class MusicEndpoints
             .RequireAuthorization()
             .WithName("SaveMusicResumePoint")
             .Produces(StatusCodes.Status204NoContent)
-            .Produces(StatusCodes.Status400BadRequest);
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
         group.MapGet("/resume", GetResumeItemsAsync)
             .RequireAuthorization()
             .WithName("ListMusicResumeItems")
@@ -518,16 +520,16 @@ public static class MusicEndpoints
     {
         var profileId = user.GetProfileId();
         if (profileId == null) return Results.Forbid();
-        await manager.SetTrackLikedAsync(profileId.Value, trackId, liked: true);
-        return Results.NoContent();
+        var found = await manager.SetTrackLikedAsync(profileId.Value, trackId, liked: true, user.GetMusicAccessFilter());
+        return found ? Results.NoContent() : Results.NotFound();
     }
 
     private static async Task<IResult> UnlikeTrackAsync(Guid trackId, ClaimsPrincipal user, IMusicManager manager)
     {
         var profileId = user.GetProfileId();
         if (profileId == null) return Results.Forbid();
-        await manager.SetTrackLikedAsync(profileId.Value, trackId, liked: false);
-        return Results.NoContent();
+        var found = await manager.SetTrackLikedAsync(profileId.Value, trackId, liked: false, user.GetMusicAccessFilter());
+        return found ? Results.NoContent() : Results.NotFound();
     }
 
     private static async Task<IResult> GetLikedTracksAsync(ClaimsPrincipal user, IMusicManager manager)
@@ -549,7 +551,7 @@ public static class MusicEndpoints
         if (profileId == null) return Results.Forbid();
         try
         {
-            var result = await manager.SetAlbumRatingAsync(profileId.Value, albumId, request.Rating, user.IsAdmin());
+            var result = await manager.SetAlbumRatingAsync(profileId.Value, albumId, request.Rating, user.IsAdmin(), user.GetMusicAccessFilter());
             if (!result.Found) return Results.NotFound(new { Message = "Album not found." });
             return Results.NoContent();
         }
@@ -565,7 +567,7 @@ public static class MusicEndpoints
         if (profileId == null) return Results.Forbid();
         try
         {
-            var result = await manager.SetArtistRatingAsync(profileId.Value, artistId, request.Rating, user.IsAdmin());
+            var result = await manager.SetArtistRatingAsync(profileId.Value, artistId, request.Rating, user.IsAdmin(), user.GetMusicAccessFilter());
             if (!result.Found) return Results.NotFound(new { Message = "Artist not found." });
             return Results.NoContent();
         }
@@ -575,9 +577,9 @@ public static class MusicEndpoints
         }
     }
 
-    private static async Task<IResult> GetTrackLyricsAsync(Guid trackId, ClaimsPrincipal user, IMusicManager manager, CancellationToken cancellationToken)
+    private static async Task<IResult> GetTrackLyricsAsync(Guid trackId, ClaimsPrincipal user, ILyricsManager lyricsManager, CancellationToken cancellationToken)
     {
-        var lyrics = await manager.GetTrackLyricsAsync(trackId, user.GetMusicAccessFilter(), cancellationToken);
+        var lyrics = await lyricsManager.GetTrackLyricsAsync(trackId, user.GetMusicAccessFilter(), cancellationToken);
         if (lyrics == null) return Results.NotFound();
         return Results.Ok(new TrackLyricsVM
         {
@@ -612,7 +614,7 @@ public static class MusicEndpoints
         // wrong moment saw success and no history, with nothing on either side to
         // connect the two.
         var outcome = await manager.RecordTrackPlayAsync(profileId.Value, trackId, request.DurationListenedSeconds, request.Completed,
-            request.Source ?? MusicPlaySource.None, request.SourceId);
+            user.GetMusicAccessFilter(), request.Source ?? MusicPlaySource.None, request.SourceId);
         return Results.Ok(new RecordPlayResponse
         {
             Recorded = outcome == RecordPlayOutcome.Recorded,
@@ -624,7 +626,7 @@ public static class MusicEndpoints
     {
         var profileId = user.GetProfileId();
         if (profileId == null) return Results.Forbid();
-        await manager.UpdateNowPlayingAsync(profileId.Value, trackId, cancellationToken);
+        await manager.UpdateNowPlayingAsync(profileId.Value, trackId, user.GetMusicAccessFilter(), cancellationToken);
         return Results.NoContent();
     }
 
@@ -725,8 +727,13 @@ public static class MusicEndpoints
         if (profileId == null) return Results.Forbid();
         if (request.Source == null || request.TrackIds == null) return Results.BadRequest();
 
-        var outcome = await manager.SaveAsync(profileId.Value, request.Source.Value, request.SourceId, request.SourceName, request.TrackIds, request.Index, request.PositionSeconds ?? 0);
-        return outcome == MusicResumeSaveOutcome.Invalid ? Results.BadRequest() : Results.NoContent();
+        var outcome = await manager.SaveAsync(profileId.Value, user.GetMusicAccessFilter(), request.Source.Value, request.SourceId, request.SourceName, request.TrackIds, request.Index, request.PositionSeconds ?? 0);
+        return outcome switch
+        {
+            MusicResumeSaveOutcome.Invalid => Results.BadRequest(),
+            MusicResumeSaveOutcome.NotFound => Results.NotFound(),
+            _ => Results.NoContent()
+        };
     }
 
     private static async Task<IResult> GetResumeItemsAsync([FromQuery] int? limit, ClaimsPrincipal user, IMusicResumeManager manager)
@@ -869,7 +876,7 @@ public static class MusicEndpoints
     {
         var profileId = user.GetProfileId();
         if (profileId == null) return Results.Forbid();
-        var stations = await manager.GetStationsForProfileAsync(profileId.Value);
+        var stations = await manager.GetStationsForProfileAsync(profileId.Value, user.GetMusicAccessFilter());
         return Results.Ok(stations);
     }
 
@@ -973,6 +980,7 @@ public static class MusicEndpoints
         tracker.Heartbeat(new ServerPlaybackHeartbeat
         {
             ProfileId = profileId.Value,
+            AccountId = user.GetAccountId() ?? Guid.Empty,
             ProfileName = profile.Name,
             ProfileImageUrl = profile.ProfileImageUrl,
             TrackId = request.TrackId,
@@ -998,10 +1006,10 @@ public static class MusicEndpoints
         return Results.NoContent();
     }
 
-    private static IResult GetActivePlaybackAsync(ClaimsPrincipal user, IServerPlaybackTracker tracker)
+    private static async Task<IResult> GetActivePlaybackAsync(ClaimsPrincipal user, IListeningNowManager listeningNow)
     {
-        var profileId = user.GetProfileId();
-        var active = tracker.GetActive(excludeProfileId: profileId);
+        Guid? onlyAccountId = user.IsAdmin() ? null : user.GetAccountId() ?? Guid.Empty;
+        var active = await listeningNow.GetAsync(user.GetProfileId(), onlyAccountId, user.GetMusicAccessFilter());
         return Results.Ok(active);
     }
 

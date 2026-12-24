@@ -228,6 +228,11 @@ public class SmartListSourceResolver(
             return [];
         }
 
+        if (!await LiveTvPermissions.CanRecordAsync(iptvRepository, profileId))
+        {
+            return [];
+        }
+
         DateTime? since = rules?.Days is > 0 ? DateTime.UtcNow.AddDays(-rules.Days.Value) : null;
         var sessions = await iptvRepository.GetSessionsForProfileAsync(profileId);
 

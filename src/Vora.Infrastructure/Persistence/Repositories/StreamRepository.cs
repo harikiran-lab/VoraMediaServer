@@ -11,6 +11,9 @@ namespace Vora.Infrastructure.Persistence.Repositories;
 
 public class StreamRepository(VoraDbContext context) : IStreamRepository
 {
+    public Task<bool> IsOpenableAsync(Guid mediaId, MediaAccessFilter access) =>
+        context.MediaItems.AsNoTracking().Where(MediaAccessRules.Visible(access)).AnyAsync(m => m.Id == mediaId);
+
     public async Task<Guid> ResolvePlayableMediaIdAsync(Guid mediaId, Guid? profileId)
     {
         IQueryable<Episode> episodes;

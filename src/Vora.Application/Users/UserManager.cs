@@ -19,8 +19,10 @@ public interface IUserManager
     Task UpdateUserAccountAsync(Guid userId, Guid callingAccountId, bool callerIsAdmin, string displayName, string? newPassword, bool? emailNotifyOnRequestAvailable = null);
     Task UpdateManagedProfileAsync(Guid profileId, string name, string? imageUrl, string? pin, List<string> allowedMovieRatings, List<string> allowedTvRatings, List<string> allowedMusicRatings, bool hasAllLibraryAccess, bool blockUnrated, List<Guid> allowedLibraries, bool hasAllIptvAccess, List<Guid> allowedIptvPlaylists, List<ProfileScheduleVM> schedules, bool canAddCustomPodcastFeeds, bool? canRecordLiveTv, string? showtimesLocation);
     Task DeleteManagedProfileAsync(Guid profileId);
+    Task<bool> IsMainProfileAsync(Guid accountId, Guid profileId);
+    Task UpdateOwnProfileDetailsAsync(Guid profileId, string name, string? imageUrl, string? pin);
     Task<bool> AccountOwnsProfileAsync(Guid accountId, Guid profileId);
-    Task UpdateUserAccessAsync(Guid userId, bool hasAllLibraryAccess, List<Guid> allowedLibraries, bool canRequest, AccountRequestApproval? requestApproval, bool legacyAutoApprove, bool enableAiRecommendations, bool hasAllIptvAccess, List<Guid> allowedIptvPlaylists, bool canRecordLiveTv, long dvrStorageQuotaBytes, bool canTimeshiftIptv, bool canAddCustomPodcastFeeds);
+    Task UpdateUserAccessAsync(Guid userId, bool hasAllLibraryAccess, List<Guid> allowedLibraries, bool canRequest, AccountRequestApproval? requestApproval, bool legacyAutoApprove, bool enableAiRecommendations, bool hasAllIptvAccess, List<Guid> allowedIptvPlaylists, bool canRecordLiveTv, long dvrStorageQuotaBytes, bool canTimeshiftIptv, bool canAddCustomPodcastFeeds, bool canUseDiscover, bool canUseReleaseCalendar);
     Task<(List<UserProfileHistoryDto> Data, int Total)> GetUserPlayHistoryAsync(Guid userId, Guid? profileId, int page, int pageSize, string search, string typeFilter);
 
     Task<string?> GetProfileDeviceNavPrefsAsync(Guid profileId, string deviceId);
@@ -210,6 +212,34 @@ public class UserManager(
         }
     }
 
+    public async Task<bool> IsMainProfileAsync(Guid accountId, Guid profileId)
+    {
+        var owner = await repository.GetProjectedProfileByIdAsync(profileId, p => new ProfileOwner(p.UserId, p.IsAdmin));
+        return owner is { IsMain: true } && owner.AccountId == accountId;
+    }
+
+    public async Task UpdateOwnProfileDetailsAsync(Guid profileId, string name, string? imageUrl, string? pin)
+    {
+        var profile = await repository.GetProfileByIdAsync(profileId)
+            ?? throw new InvalidOperationException("Profile not found.");
+
+        if (profile.ProfileImageUrl != imageUrl)
+        {
+            imageService.DeleteImage(profile.ProfileImageUrl);
+        }
+
+        profile.Name = name;
+        profile.ProfileImageUrl = imageUrl;
+        if (pin != null)
+        {
+            profile.PinHash = string.IsNullOrWhiteSpace(pin) ? null : BCrypt.Net.BCrypt.HashPassword(pin);
+        }
+
+        await repository.UpdateProfileAsync(profile);
+    }
+
+    private sealed record ProfileOwner(Guid AccountId, bool IsMain);
+
     public async Task DeleteManagedProfileAsync(Guid profileId)
     {
         var profile = await repository.GetProfileByIdAsync(profileId);
@@ -243,7 +273,9 @@ public class UserManager(
         bool canRecordLiveTv,
         long dvrStorageQuotaBytes,
         bool canTimeshiftIptv,
-        bool canAddCustomPodcastFeeds)
+        bool canAddCustomPodcastFeeds,
+        bool canUseDiscover,
+        bool canUseReleaseCalendar)
     {
         var user = await repository.GetUserByIdAsync(userId)
             ?? throw new InvalidOperationException("User not found.");
@@ -270,6 +302,8 @@ public class UserManager(
         user.DvrStorageQuotaBytes = dvrStorageQuotaBytes;
         user.CanTimeshiftIptv = user.IsAdmin || canTimeshiftIptv;
         user.CanAddCustomPodcastFeeds = user.IsAdmin || canAddCustomPodcastFeeds;
+        user.CanUseDiscover = user.IsAdmin || canUseDiscover;
+        user.CanUseReleaseCalendar = user.IsAdmin || canUseReleaseCalendar;
         user.AccessTemplateId = null;
         user.SecurityStamp = Guid.NewGuid().ToString("N");
 

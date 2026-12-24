@@ -24,7 +24,7 @@ public class WatchlistRequest
 
 public interface IWatchlistManager
 {
-    Task<List<WatchlistItemVM>> GetWatchlistAsync(Guid profileId);
+    Task<List<WatchlistItemVM>> GetWatchlistAsync(Guid profileId, MediaViewer? viewer = null);
     Task<bool> ToggleAsync(Guid profileId, WatchlistRequest request);
     Task<bool> IsInWatchlistAsync(Guid profileId, string? externalId, string? providerId, Guid? mediaItemId);
     Task<bool> RemoveIfFinishedAsync(Guid profileId, Guid mediaItemId);
@@ -53,8 +53,9 @@ public class WatchlistManager(
     private static readonly TimeSpan ReleaseDateRetryAfter = TimeSpan.FromMinutes(15);
     private static readonly ConcurrentDictionary<Guid, DateTime> ReleaseDateLookups = new();
 
-    public async Task<List<WatchlistItemVM>> GetWatchlistAsync(Guid profileId)
+    public async Task<List<WatchlistItemVM>> GetWatchlistAsync(Guid profileId, MediaViewer? viewer = null)
     {
+        viewer ??= MediaViewer.Everyone;
         var items = await repository.GetWatchlistAsync(profileId);
 
         // Rows added before a title was in the library carry no MediaItemId.
@@ -73,30 +74,54 @@ public class WatchlistManager(
             }
         }
 
-        var localIdsByEntry = items.ToDictionary(i => i.Id, i => i.MediaItemId ?? (resolved.TryGetValue(i.Id, out var localId) ? localId : null));
-        var libraryPosters = await mediaRepository.GetPosterUrlsByIdsAsync(
-            localIdsByEntry.Values.OfType<Guid>().Distinct().ToList());
-        var requested = await GetRequestedEntryIdsAsync(items.Where(i => localIdsByEntry[i.Id] is null).ToList());
-        var releaseDates = await GetReleaseDatesAsync(items, localIdsByEntry);
+        var knownIdsByEntry = items.ToDictionary(i => i.Id, i => i.MediaItemId ?? (resolved.TryGetValue(i.Id, out var localId) ? localId : null));
+        var knownIds = knownIdsByEntry.Values.OfType<Guid>().Distinct().ToList();
+        var reachable = await mediaRepository.GetAccessibleIdsAsync(knownIds, viewer.Access);
+        var localIdsByEntry = knownIdsByEntry.ToDictionary(e => e.Key, e => e.Value is Guid id && reachable.Contains(id) ? e.Value : null);
+        var discoveryKeys = await GetDiscoveryKeysAsync(items, knownIdsByEntry, localIdsByEntry);
+        var libraryPosters = await mediaRepository.GetPosterUrlsByIdsAsync(knownIds);
+        var requested = viewer.CanRequest
+            ? await GetRequestedEntryIdsAsync(items.Where(i => localIdsByEntry[i.Id] is null).ToList())
+            : new HashSet<Guid>();
+        var releaseDates = await GetReleaseDatesAsync(items, knownIdsByEntry);
 
-        return items.Select(i =>
+        (string ExternalId, string ProviderId) DiscoveryKey(UserWatchlistItem i) =>
+            discoveryKeys.TryGetValue(i.Id, out var key) ? key : (i.ExternalId, i.ProviderId);
+
+        return items.Where(i => localIdsByEntry[i.Id] is not null || !string.IsNullOrWhiteSpace(DiscoveryKey(i).ExternalId)).Select(i =>
         {
             var mediaItemId = localIdsByEntry[i.Id];
+            var discoveryKey = DiscoveryKey(i);
             return new WatchlistItemVM
             {
                 Id = i.Id,
                 ProfileId = i.ProfileId,
-                ExternalId = i.ExternalId,
-                ProviderId = i.ProviderId,
+                ExternalId = discoveryKey.ExternalId,
+                ProviderId = discoveryKey.ProviderId,
                 Type = i.Type,
                 Title = i.Title,
-                PosterUrl = mediaItemId is Guid id && libraryPosters.TryGetValue(id, out var poster) ? poster : i.PosterUrl,
+                PosterUrl = knownIdsByEntry[i.Id] is Guid id && libraryPosters.TryGetValue(id, out var poster) ? poster : i.PosterUrl,
                 ReleaseDate = releaseDates.TryGetValue(i.Id, out var releaseDate) ? releaseDate : null,
                 AddedAt = i.AddedAt,
                 MediaItemId = mediaItemId,
                 IsRequested = requested.Contains(i.Id),
             };
         }).ToList();
+    }
+
+    private async Task<Dictionary<Guid, (string ExternalId, string ProviderId)>> GetDiscoveryKeysAsync(
+        List<UserWatchlistItem> items, Dictionary<Guid, Guid?> knownIdsByEntry, Dictionary<Guid, Guid?> localIdsByEntry)
+    {
+        var keys = new Dictionary<Guid, (string ExternalId, string ProviderId)>();
+        foreach (var item in items)
+        {
+            if (localIdsByEntry[item.Id] is not null || knownIdsByEntry[item.Id] is not Guid hidden) continue;
+            if (!string.IsNullOrWhiteSpace(item.ExternalId) && !string.IsNullOrWhiteSpace(item.ProviderId)) continue;
+
+            var tmdbId = await mediaRepository.GetTmdbIdAsync(hidden);
+            if (!string.IsNullOrWhiteSpace(tmdbId)) keys[item.Id] = (tmdbId, TmdbProviderId);
+        }
+        return keys;
     }
 
     private async Task<Dictionary<Guid, DateOnly>> GetReleaseDatesAsync(List<UserWatchlistItem> items, Dictionary<Guid, Guid?> localIdsByEntry)

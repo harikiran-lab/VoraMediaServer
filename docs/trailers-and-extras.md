@@ -116,6 +116,14 @@ Before this, every TV extra went on the show, season folders included. At the st
 
 A file is moved once: after the move it is no longer a show extra, and a scan with nothing to move makes no database write.
 
+### When an extra's file is deleted
+
+An extra lasts as long as its file. Its part has `MediaExtraId` set and no `MediaItemId`, so a title's own delete and trash rules never see it. Three paths take it away, and its title is never touched or sent to Media Trash:
+
+- **The folder watcher and the Arr webhook.** `MediaRepository.MarkMediaMissingByFilePathAsync` (also run for each file under a deleted folder by `MarkMediaMissingUnderPathAsync`) checks the file is really gone, finds no title part with that path, and removes the extra's part; an extra goes with its last part (`RemoveExtraPartsAsync`). The task tells clients the extra's title changed (`MediaItemUpdated`), so an open page drops it. The native watcher reports a rename as the new name added, then the old name deleted, as the polling watcher does, so a renamed trailer is listed once.
+- **Every full library scan**, straight after it checks the library's folders, and **Scan on one title** (its own extras, and a show's seasons' and episodes'): `DeletedExtrasManager.RemoveDeletedExtrasAsync` lists the folder of each local extra and removes the ones not in it (`DeletedExtraFiles.Find`). A missing folder counts as gone when the folder above it lists without it (a deleted `Trailers` folder). Nothing goes under a library folder `LibraryFolders.CanOpen` can't open, from a folder that is there but can't be listed, or outside the library's folders (left to the cleanup when a folder is taken off a library). This catches what the watcher missed: watching off, or a server that was down.
+- **Playing one.** `StreamManager` starts an extra only from a file still on disk; with none left it answers `Extra not found.` (400) and starts nothing.
+
 ## Order: local files first
 
 A file in the library always comes before a link. Every client follows the same rules:
@@ -179,4 +187,9 @@ A movie's or show's pick is its own file, then its own link. A scope's file is i
 | A season's lists with the show's, `reachedSeason` from the finale, and the pick against Postgres | `tests/Vora.Infrastructure.Tests/Postgres/PostgresMediaDetailsTests.cs` |
 | Home tiles by the same rule, with and without a profile | `tests/Vora.Infrastructure.Tests/Postgres/PostgresTitleTrailerTests.cs` |
 | The Extras row's order and its From the show line | `src/Vora.Web/src/components/Media/MediaExtrasRow.test.tsx` |
-| An `hev1` trailer read on its first preview and judged by its mark | `tests/Vora.Application.Tests/Streaming/ExtraPreviewTests.cs` |
+| An `hev1` trailer read on its first preview and judged by its mark; an extra whose file was deleted not found | `tests/Vora.Application.Tests/Streaming/ExtraPreviewTests.cs` |
+| A deleted trailer leaves its movie and the movie's file, one still there stays, a deleted folder names its titles | `tests/Vora.Infrastructure.Tests/MediaMissingUnderPathTests.cs` |
+| What a scan removes: a deleted file or `Trailers` folder, never under a folder it can't open or list | `tests/Vora.Application.Tests/Media/DeletedExtrasManagerTests.cs` |
+| The same against Postgres, one title's scan, the watcher's path | `tests/Vora.Infrastructure.Tests/Postgres/PostgresDeletedExtrasTests.cs` |
+| The scan's and one title's scan's removal, clients told of a deleted extra | `tests/Vora.Application.Tests/Tasks/TaskQueueManagerTests.cs` |
+| A rename reported as the new name added, then the old deleted | `tests/Vora.Application.Tests/Plugins/NativeWatcherRenameTests.cs` |

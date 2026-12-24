@@ -1,5 +1,6 @@
 ﻿using System.Linq.Expressions;
 using Vora.Application.Libraries.ViewModels;
+using Vora.Application.Media;
 using Vora.Domain.Entities.Library;
 using Vora.Domain.Entities.Media;
 using Vora.Domain.Entities.Playlists;
@@ -44,9 +45,23 @@ public class CollectionDetailsVM
     public static Expression<Func<Collection, CollectionDetailsVM>> Projection => ProjectionWith(ItemProjection);
 
     public static Expression<Func<Collection, CollectionDetailsVM>> ProjectionFor(Guid? profileId, IQueryable<UserMediaState> states) =>
-        ProjectionWith(ItemProjection
+        ProjectionWith(WatchedItemProjection(profileId, states));
+
+    public static Expression<Func<Collection, CollectionDetailsVM>> ProjectionFor(Guid? profileId, IQueryable<UserMediaState> states, MediaAccessFilter access)
+    {
+        if (!access.IsRestricted()) return ProjectionFor(profileId, states);
+
+        var visible = MediaAccessRules.Visible(access);
+        var items = WatchedItemProjection(profileId, states);
+        return ProjectionWith(items)
+            .Assign(vm => vm.ItemCount, c => c.Items.AsQueryable().Count(visible))
+            .Assign(vm => vm.Items, c => c.Items.AsQueryable().Where(visible).Select(items).ToList());
+    }
+
+    private static Expression<Func<MediaItem, CollectionDetailsLibraryItemVM>> WatchedItemProjection(Guid? profileId, IQueryable<UserMediaState> states) =>
+        ItemProjection
             .Assign(vm => vm.IsPlayed, TitleWatchState.IsPlayed(profileId, states))
-            .Assign(vm => vm.UnplayedItemCount, TitleWatchState.EpisodesLeft(profileId, states)));
+            .Assign(vm => vm.UnplayedItemCount, TitleWatchState.EpisodesLeft(profileId, states));
 
     private static Expression<Func<Collection, CollectionDetailsVM>> ProjectionWith(Expression<Func<MediaItem, CollectionDetailsLibraryItemVM>> items) =>
         c => new CollectionDetailsVM

@@ -25,7 +25,9 @@ public class WatchlistManagerTests
 
     public WatchlistManagerTests()
     {
-        _media.GetLocalIdsByExternalIdsAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<string>())
+        _media.GetAccessibleIdsAsync(Arg.Any<IEnumerable<Guid>>(), Arg.Any<MediaAccessFilter>())
+            .Returns(call => call.Arg<IEnumerable<Guid>>().ToHashSet());
+        _media.GetLocalIdsByExternalIdsAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<string>(), Arg.Any<MediaAccessFilter?>())
             .Returns(new Dictionary<string, Guid>());
         _media.GetPosterUrlsByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>())
             .Returns(new Dictionary<Guid, string>());
@@ -172,7 +174,7 @@ public class WatchlistManagerTests
     {
         var profileId = Guid.NewGuid();
         var mediaId = Guid.NewGuid();
-        _media.GetLocalIdsByExternalIdsAsync(Arg.Any<IEnumerable<string>>(), "Movie")
+        _media.GetLocalIdsByExternalIdsAsync(Arg.Any<IEnumerable<string>>(), "Movie", Arg.Any<MediaAccessFilter?>())
             .Returns(new Dictionary<string, Guid> { ["603"] = mediaId });
         _repo.FindAsync(profileId, "603", Tmdb, mediaId).Returns((UserWatchlistItem?)null);
 
@@ -218,7 +220,7 @@ public class WatchlistManagerTests
         {
             new() { Id = Guid.NewGuid(), ProfileId = profileId, ExternalId = "603", ProviderId = Tmdb, Type = "Movie", Title = "The Matrix" },
         });
-        _media.GetLocalIdsByExternalIdsAsync(Arg.Any<IEnumerable<string>>(), "Movie")
+        _media.GetLocalIdsByExternalIdsAsync(Arg.Any<IEnumerable<string>>(), "Movie", Arg.Any<MediaAccessFilter?>())
             .Returns(new Dictionary<string, Guid> { ["603"] = mediaId });
 
         var result = await _manager.GetWatchlistAsync(profileId);
@@ -251,7 +253,7 @@ public class WatchlistManagerTests
             new() { Id = Guid.NewGuid(), ProfileId = profileId, MediaItemId = mediaId, Type = "Movie", Title = "Pitch Perfect 2", PosterUrl = "/api/artwork/custom/pp2_overlay_old.jpg" },
             new() { Id = Guid.NewGuid(), ProfileId = profileId, ExternalId = "603", ProviderId = Tmdb, Type = "Movie", Title = "The Matrix", PosterUrl = "https://image.tmdb.org/t/p/w500/matrix.jpg" },
         });
-        _media.GetLocalIdsByExternalIdsAsync(Arg.Any<IEnumerable<string>>(), "Movie")
+        _media.GetLocalIdsByExternalIdsAsync(Arg.Any<IEnumerable<string>>(), "Movie", Arg.Any<MediaAccessFilter?>())
             .Returns(new Dictionary<string, Guid> { ["603"] = resolvedId });
         _media.GetPosterUrlsByIdsAsync(Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 2 && ids.Contains(mediaId) && ids.Contains(resolvedId)))
             .Returns(new Dictionary<Guid, string>
@@ -675,7 +677,7 @@ public class WatchlistManagerTests
         var entry = Saved("603");
         var localId = Guid.NewGuid();
         _repo.GetWatchlistAsync(entry.ProfileId).Returns([entry]);
-        _media.GetLocalIdsByExternalIdsAsync(Arg.Any<IEnumerable<string>>(), "Movie").Returns(new Dictionary<string, Guid> { ["603"] = localId });
+        _media.GetLocalIdsByExternalIdsAsync(Arg.Any<IEnumerable<string>>(), "Movie", Arg.Any<MediaAccessFilter?>()).Returns(new Dictionary<string, Guid> { ["603"] = localId });
         Requested("603", RequestStatus.Pending);
 
         var item = (await _manager.GetWatchlistAsync(entry.ProfileId)).Should().ContainSingle().Subject;
@@ -697,5 +699,72 @@ public class WatchlistManagerTests
 
         list.Single(i => i.Type == "TvShow").IsRequested.Should().BeTrue();
         list.Single(i => i.Type == "Movie").IsRequested.Should().BeFalse();
+    }
+
+    private static readonly MediaViewer OneLibraryViewer =
+        new(new MediaAccessFilter { HasAllLibraryAccess = false, AllowedLibraryIds = new List<Guid> { Guid.NewGuid() } }, true);
+
+    [Fact]
+    public async Task A_title_only_in_a_library_the_viewer_cannot_open_is_listed_as_not_in_the_library()
+    {
+        var entry = Saved("1399", "TvShow");
+        var showId = Guid.NewGuid();
+        _repo.GetWatchlistAsync(entry.ProfileId).Returns([entry]);
+        _media.GetLocalIdsByExternalIdsAsync(Arg.Any<IEnumerable<string>>(), "TvShow", Arg.Any<MediaAccessFilter?>())
+            .Returns(new Dictionary<string, Guid> { ["1399"] = showId });
+        _media.GetAccessibleIdsAsync(Arg.Any<IEnumerable<Guid>>(), OneLibraryViewer.Access).Returns(new HashSet<Guid>());
+
+        var item = (await _manager.GetWatchlistAsync(entry.ProfileId, OneLibraryViewer)).Should().ContainSingle().Subject;
+
+        item.MediaItemId.Should().BeNull();
+        item.ExternalId.Should().Be("1399");
+        item.ProviderId.Should().Be(Tmdb);
+    }
+
+    [Fact]
+    public async Task A_library_entry_out_of_reach_opens_in_discovery_by_its_tmdb_id()
+    {
+        var showId = Guid.NewGuid();
+        var entry = new UserWatchlistItem
+        {
+            Id = Guid.NewGuid(), ProfileId = Guid.NewGuid(), ExternalId = string.Empty, ProviderId = string.Empty,
+            MediaItemId = showId, Type = "TvShow", Title = "Severance",
+        };
+        _repo.GetWatchlistAsync(entry.ProfileId).Returns([entry]);
+        _media.GetAccessibleIdsAsync(Arg.Any<IEnumerable<Guid>>(), OneLibraryViewer.Access).Returns(new HashSet<Guid>());
+        _media.GetTmdbIdAsync(showId).Returns("95396");
+
+        var item = (await _manager.GetWatchlistAsync(entry.ProfileId, OneLibraryViewer)).Should().ContainSingle().Subject;
+
+        item.MediaItemId.Should().BeNull();
+        item.ExternalId.Should().Be("95396");
+        item.ProviderId.Should().Be(Tmdb);
+    }
+
+    [Fact]
+    public async Task A_library_entry_out_of_reach_with_no_tmdb_id_is_left_out()
+    {
+        var entry = new UserWatchlistItem
+        {
+            Id = Guid.NewGuid(), ProfileId = Guid.NewGuid(), ExternalId = string.Empty, ProviderId = string.Empty,
+            MediaItemId = Guid.NewGuid(), Type = "Movie", Title = "Holiday 2019",
+        };
+        _repo.GetWatchlistAsync(entry.ProfileId).Returns([entry]);
+        _media.GetAccessibleIdsAsync(Arg.Any<IEnumerable<Guid>>(), OneLibraryViewer.Access).Returns(new HashSet<Guid>());
+
+        (await _manager.GetWatchlistAsync(entry.ProfileId, OneLibraryViewer)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_viewer_who_cannot_request_sees_no_requested_mark()
+    {
+        var entry = Saved("603");
+        _repo.GetWatchlistAsync(entry.ProfileId).Returns([entry]);
+        Requested("603", RequestStatus.Pending);
+
+        var item = (await _manager.GetWatchlistAsync(entry.ProfileId, new MediaViewer(MediaAccessFilter.Everything, CanRequest: false)))
+            .Should().ContainSingle().Subject;
+
+        item.IsRequested.Should().BeFalse();
     }
 }

@@ -19,6 +19,8 @@ public class ProfileUpdateEndpointTests : IClassFixture<VoraApiTestFactory>
         _factory = factory;
     }
 
+    private readonly Dictionary<Guid, Guid> _mainProfiles = new();
+
     private async Task<(Guid AccountId, Guid ProfileId)> SeedManagedProfileAsync(bool canRecordLiveTv)
     {
         using var scope = _factory.Services.CreateScope();
@@ -30,15 +32,17 @@ public class ProfileUpdateEndpointTests : IClassFixture<VoraApiTestFactory>
             UserId = user.Id,
             CanRecordLiveTv = canRecordLiveTv
         };
-        db.AddRange(user, profile);
+        var main = new UserProfile { Name = "Parent", UserId = user.Id, IsAdmin = true };
+        db.AddRange(user, main, profile);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _mainProfiles[user.Id] = main.Id;
         return (user.Id, profile.Id);
     }
 
     private HttpClient Client(Guid accountId)
     {
         var client = _factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", JwtTestHelpers.IssueAccountToken(accountId));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", JwtTestHelpers.IssueProfileToken(accountId, _mainProfiles[accountId]));
         return client;
     }
 

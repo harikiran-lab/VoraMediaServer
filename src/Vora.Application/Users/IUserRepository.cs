@@ -20,6 +20,7 @@ public interface IUserRepository
     Task<UserProfile?> GetProfileWithUserAsync(Guid accountId, Guid profileId);
     Task<string?> GetUserSecurityStampAsync(Guid userId);
     Task<string?> GetProfileSecurityStampAsync(Guid profileId);
+    Task<bool> IsServerAdminProfileAsync(Guid profileId);
     Task<string?> GetAnyListenBrainzTokenAsync(CancellationToken cancellationToken);
 
     Task AddUserAsync(User user);

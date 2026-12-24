@@ -5,7 +5,8 @@ import { type IptvProgramDto } from '../../../api/Iptv/iptvClientService';
 import { dvrService } from '../../../api/Iptv/dvrService';
 import { usePlayer } from '../../../contexts/usePlayer';
 import { serverVault } from '../../../utils/serverVault';
-import { profileIdForServer, tokenClaimsForServer } from '../../../api/client';
+import { profileIdForServer } from '../../../api/client';
+import { useLivePermissions } from '../../../components/Player/useLivePermissions';
 import { useDialog } from '../../../dialogs';
 import GuideProgramModal from '../../../components/Iptv/GuideProgramModal';
 import { useProgramReminders } from '../../../hooks/useProgramReminders';
@@ -34,7 +35,7 @@ export default function LiveTvGuide({ isEmbedded = false, currentPlayingChannelI
     const { serverId } = useParams<{ serverId?: string }>();
     const { playMedia } = usePlayer();
 
-    const canRecord = useMemo(() => tokenClaimsForServer(serverId)?.canRecordLiveTv === 'True', [serverId]);
+    const { canRecord } = useLivePermissions(true, serverId);
 
     const [containerWidth, setContainerWidth] = useState(0);
     const channelColumnWidth = useIsPhone() ? PHONE_CHANNEL_COLUMN_WIDTH : CHANNEL_COLUMN_WIDTH;
