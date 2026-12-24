@@ -30,6 +30,7 @@ const track = (id: string): PlayableMedia => ({ id, title: `Track ${id}`, stream
 const episode = (sessionId: string): PlayableMedia => ({ id: 'episode', title: 'Episode', streamUrl: 'https://example.test/e.m3u8', sessionId });
 
 beforeEach(() => {
+    localStorage.clear();
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => { });
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => { });
@@ -84,5 +85,66 @@ describe('the player volume', () => {
         act(() => result.current.playQueue([track('1')], 0));
 
         await waitFor(() => expect(element.volume).toBe(0.3));
+    });
+});
+
+describe('after the page is refreshed', () => {
+    it('plays at the volume set before, with shuffle and repeat as they were', async () => {
+        const before = renderHook(() => usePlayer(), { wrapper });
+        act(() => before.result.current.setVolume(0.2));
+        act(() => before.result.current.toggleShuffle());
+        act(() => before.result.current.cycleRepeatMode());
+        before.unmount();
+
+        const { result } = renderHook(() => usePlayer(), { wrapper });
+        expect(result.current.volume).toBe(0.2);
+        expect(result.current.isShuffled).toBe(true);
+        expect(result.current.repeatMode).toBe('all');
+
+        const element = document.createElement('video');
+        result.current.videoRef.current = element;
+        act(() => result.current.playQueue([track('1')], 0));
+        await waitFor(() => expect(element.volume).toBe(0.2));
+    });
+
+    it('starts at full volume with shuffle and repeat off when nothing usable is saved', () => {
+        localStorage.setItem('player_volume', 'loud');
+        localStorage.setItem('player_repeat', 'twice');
+        const { result } = renderHook(() => usePlayer(), { wrapper });
+
+        expect(result.current.volume).toBe(1);
+        expect(result.current.isShuffled).toBe(false);
+        expect(result.current.repeatMode).toBe('off');
+    });
+});
+
+describe('shuffle and the queue', () => {
+    const songs = Array.from({ length: 30 }, (_, i) => track(String(i)));
+    const ids = (queue: PlayableMedia[]) => queue.map(item => item.id);
+
+    it('plays in order when shuffle is turned off in the same click', () => {
+        localStorage.setItem('player_shuffle', 'true');
+        const { result } = renderHook(() => usePlayer(), { wrapper });
+
+        act(() => {
+            result.current.toggleShuffle();
+            result.current.playQueue(songs, 0);
+        });
+
+        expect(result.current.isShuffled).toBe(false);
+        expect(ids(result.current.queue)).toEqual(ids(songs));
+    });
+
+    it('shuffles a new queue but keeps the order of one continued from its saved place', () => {
+        localStorage.setItem('player_shuffle', 'true');
+        const { result } = renderHook(() => usePlayer(), { wrapper });
+
+        act(() => result.current.playQueue(songs, 4));
+        expect(result.current.queue[0].id).toBe('4');
+        expect(ids(result.current.queue)).not.toEqual(ids(songs));
+
+        act(() => result.current.playQueue(songs, 4, 0));
+        expect(ids(result.current.queue)).toEqual(ids(songs));
+        expect(result.current.queueIndex).toBe(4);
     });
 });

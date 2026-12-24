@@ -33,7 +33,7 @@ describe('continuing a queue', () => {
         expect(mocks.getResumeQueue).toHaveBeenCalledWith('Playlist', 'p1', 's1', undefined);
         const [items, index, startPosition] = mocks.playQueue.mock.calls[0];
         expect(index).toBe(2);
-        expect(startPosition).toBeUndefined();
+        expect(startPosition).toBe(0);
         expect(items.map((i: { id: string }) => i.id)).toEqual(['a', 'b', 'c']);
         expect(items[0]).toMatchObject({ playbackContextType: 'Music', musicSource: { type: 'Playlist', id: 'p1' }, streamUrl: '/stream/a', serverId: 's1' });
     });
@@ -83,7 +83,7 @@ describe('continuing a queue', () => {
 
         await result.current(item());
 
-        expect(mocks.playQueue).toHaveBeenCalledWith(expect.any(Array), 0, undefined);
+        expect(mocks.playQueue).toHaveBeenCalledWith(expect.any(Array), 0, 0);
     });
 
     it('finds a mood by its name and tags its songs with it', async () => {

@@ -504,6 +504,7 @@ public static class ServiceRegistrationExtensions
         services.AddScoped<Vora.Application.Maintenance.IDatabaseSizeReader, DatabaseSizeReader>();
         services.AddScoped<IMusicRepository, MusicRepository>();
         services.AddScoped<IMusicResumeRepository, MusicResumeRepository>();
+        services.AddScoped<IMusicFolderRepository, MusicFolderRepository>();
         services.AddScoped<Vora.Plugins.Interfaces.IMusicBrainzIdCache, Vora.Application.Media.MusicBrainzIdCache>();
         services.AddScoped<IMusicRecommendationRepository, MusicRecommendationRepository>();
         services.AddScoped<Vora.Application.Media.Ai.IAiPlaylistRepository, AiPlaylistRepository>();
@@ -611,6 +612,7 @@ public static class ServiceRegistrationExtensions
         services.AddScoped<IRecentlyPlayedManager, RecentlyPlayedManager>();
         services.AddScoped<IListeningNowManager, ListeningNowManager>();
         services.AddScoped<IMusicResumeManager, MusicResumeManager>();
+        services.AddScoped<IMusicFolderManager, MusicFolderManager>();
         services.AddScoped<IContinueListeningManager, ContinueListeningManager>();
         services.AddScoped<IMusicPopularityRefresher, MusicPopularityRefresher>();
         services.AddScoped<IMusicDataSources, MusicDataSources>();

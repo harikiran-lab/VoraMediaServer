@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { Fragment, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { StorageKeys, SessionKeys, getProfileIdFromToken } from '../../../utils/storageKeys';
 import { musicService, type ArtistVM, type AlbumVM, type TrackVM, type ArtistTrackVM, type MusicSearchResultVM, type GeneratedMixSummaryVM, type GeneratedMixDetailVM, type BecauseYouPlayedRowVM, type RadioSeed, type StationVM, type YearRecapVM, type GenreSummaryVM, type GenreContentVM, type MoodSummaryVM, type ServerPlaybackSessionVM, type AudioQualityVM, type MusicResumeTarget, type MusicSource } from '../../../api/Music/musicService';
@@ -18,7 +18,7 @@ import PlaylistsPage from '../Playlists/PlaylistsPage';
 import PlaylistDetailsPage from '../Playlists/PlaylistDetailsPage';
 import SmartPlaylistDetailsPage from '../Playlists/SmartPlaylistDetailsPage';
 
-import { type MusicNavState, parseMusicNavState } from './Music/musicNavState';
+import { type MusicNavState, folderCrumbs, parseMusicNavState } from './Music/musicNavState';
 import { MUSIC_SUB_TABS, musicSubTabLabel, readMusicSubTab, saveMusicSubTab, type MusicSubTab } from './Music/musicSubTab';
 import MusicRecapView from './Music/MusicRecapView';
 import MusicGenresView from './Music/MusicGenresView';
@@ -38,6 +38,7 @@ import { useMusicResume } from './Music/useMusicResume';
 import { useResumeMusic } from '../../../hooks/useResumeMusic';
 import { useMusicResumePoint } from '../../../hooks/useMusicResumePoint';
 import MusicArtistsGrid from './Music/MusicArtistsGrid';
+import MusicFoldersView from './Music/MusicFoldersView';
 import MusicAlbumsView from './Music/MusicAlbumsView';
 import { songCredits, trackSubtitle } from '../../../utils/trackSubtitle';
 import { albumCover } from '../../../utils/albumCover';
@@ -707,7 +708,7 @@ export default function MusicTab() {
     };
 
     const breadcrumbs = nav.view !== 'root' && (
-        <nav aria-label="Music breadcrumb" className="flex items-center gap-2 text-sm mb-6">
+        <nav aria-label="Music breadcrumb" className="flex flex-wrap items-center gap-2 text-sm mb-6">
             <button onClick={() => updateNav({ view: 'root' })} className="text-[var(--vora-text-muted)] hover:text-[var(--vora-accent-text)] transition-colors cursor-pointer">
                 {musicSubTabLabel(subTab)}
             </button>
@@ -778,6 +779,16 @@ export default function MusicTab() {
                     <span className="text-[var(--vora-accent-text)] font-bold">{moodName(nav.mood)}</span>
                 </>
             )}
+            {nav.view === 'folder' && nav.folder && folderCrumbs(nav.folder).map((crumb, index, crumbs) => (
+                <Fragment key={crumb.location.path}>
+                    <span className="text-[var(--vora-text-disabled)]">/</span>
+                    {index === crumbs.length - 1 ? (
+                        <span className="text-[var(--vora-accent-text)] font-bold">{crumb.name}</span>
+                    ) : (
+                        <button type="button" onClick={() => updateNav({ view: 'folder', folder: crumb.location })} className="text-[var(--vora-text-muted)] hover:text-[var(--vora-accent-text)] transition-colors cursor-pointer">{crumb.name}</button>
+                    )}
+                </Fragment>
+            ))}
         </nav>
     );
 
@@ -941,6 +952,22 @@ export default function MusicTab() {
                         onOpenAlbum={(album) => updateNav({ view: 'album', albumId: album.id, artistId: album.artistId })}
                     />
                 )}
+                {subTab === 'folders' && (
+                    <div className="px-8 max-md:px-4">
+                        <MusicFoldersView
+                            key={serverId ?? ''}
+                            location={undefined}
+                            serverId={serverId}
+                            refreshKey={libraryVersion}
+                            isShuffled={isShuffled}
+                            toggleShuffle={toggleShuffle}
+                            playArtistTrackList={playArtistTrackList}
+                            formatDuration={formatDuration}
+                            onOpenFolder={folder => updateNav({ view: 'folder', folder })}
+                            onMissing={resetToRootView}
+                        />
+                    </div>
+                )}
                 {subTab === 'playlists' && <PlaylistsPage embedded lockedType="music" onOpenPlaylist={openPlaylist} refreshKey={playlistsRefresh} />}
             </div>
 
@@ -1100,6 +1127,21 @@ export default function MusicTab() {
                     serverId={serverId}
                     refreshKey={libraryVersion}
                     updateNav={updateNav}
+                />
+            )}
+
+            {nav.view === 'folder' && nav.folder && (
+                <MusicFoldersView
+                    key={`${serverId ?? ''}|${nav.folder.libraryId}|${nav.folder.path}`}
+                    location={nav.folder}
+                    serverId={serverId}
+                    refreshKey={libraryVersion}
+                    isShuffled={isShuffled}
+                    toggleShuffle={toggleShuffle}
+                    playArtistTrackList={playArtistTrackList}
+                    formatDuration={formatDuration}
+                    onOpenFolder={folder => updateNav({ view: 'folder', folder })}
+                    onMissing={resetToRootView}
                 />
             )}
 

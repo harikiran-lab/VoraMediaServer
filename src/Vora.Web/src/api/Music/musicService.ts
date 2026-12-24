@@ -269,6 +269,24 @@ export interface MoodTracksVM {
     tracks: ArtistTrackVM[];
 }
 
+export interface MusicFolderEntryVM {
+    libraryId: string;
+    path: string;
+    name: string;
+    trackCount: number;
+    artworkUrl?: string | null;
+}
+
+export interface MusicFolderVM {
+    libraryId?: string | null;
+    path: string;
+    name: string;
+    totalTrackCount: number;
+    folders: MusicFolderEntryVM[];
+    trackCount: number;
+    tracks: ArtistTrackVM[];
+}
+
 export interface GenreContentVM {
     name: string;
     artists: ArtistVM[];
@@ -1018,6 +1036,21 @@ export const musicService = {
 
     getMoodShuffle: async (mood: string, count: number, serverId?: string): Promise<ArtistTrackVM[]> => {
         const response = await apiClient.get<ArtistTrackVM[]>(`/music/moods/${encodeURIComponent(mood)}/shuffle`, { serverId, params: { count } });
+        return response.data;
+    },
+
+    getFolder: async (location: { libraryId: string; path: string } | undefined, skip: number, take: number, serverId?: string): Promise<MusicFolderVM | null> => {
+        try {
+            const response = await apiClient.get<MusicFolderVM>(`/music/folders`, { serverId, params: { libraryId: location?.libraryId, path: location?.path, skip, take } });
+            return response.data;
+        } catch (err: unknown) {
+            if (getResponseStatus(err) === 404) return null;
+            throw err;
+        }
+    },
+
+    getFolderTracks: async (libraryId: string, path: string, shuffle: boolean, serverId?: string): Promise<ArtistTrackVM[]> => {
+        const response = await apiClient.get<ArtistTrackVM[]>(`/music/folders/tracks`, { serverId, params: { libraryId, path, shuffle } });
         return response.data;
     },
 

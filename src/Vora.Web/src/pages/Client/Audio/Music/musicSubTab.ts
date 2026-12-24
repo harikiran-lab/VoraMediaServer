@@ -1,11 +1,12 @@
 import { StorageKeys } from '../../../../utils/storageKeys';
 
-export type MusicSubTab = 'forYou' | 'artists' | 'albums' | 'playlists';
+export type MusicSubTab = 'forYou' | 'artists' | 'albums' | 'folders' | 'playlists';
 
 export const MUSIC_SUB_TABS: { key: MusicSubTab; label: string }[] = [
     { key: 'forYou', label: 'For You' },
     { key: 'artists', label: 'Artists' },
     { key: 'albums', label: 'Albums' },
+    { key: 'folders', label: 'Folders' },
     { key: 'playlists', label: 'Playlists' },
 ];
 

@@ -268,7 +268,7 @@ public class MusicManager : IMusicManager
             .ToList();
     }
 
-    private static ArtistTrackVM ArtistTrack(ViewerTrack viewed)
+    internal static ArtistTrackVM ArtistTrack(ViewerTrack viewed)
     {
         var t = viewed.Track;
         return new ArtistTrackVM

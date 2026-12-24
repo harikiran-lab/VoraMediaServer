@@ -283,6 +283,17 @@ public static class MusicEndpoints
             .Produces<IEnumerable<ArtistTrackVM>>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status404NotFound);
 
+        group.MapGet("/folders", GetMusicFolderAsync)
+            .RequireAuthorization()
+            .WithName("GetMusicFolder")
+            .Produces<MusicFolderVM>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
+        group.MapGet("/folders/tracks", GetMusicFolderTracksAsync)
+            .RequireAuthorization()
+            .WithName("ListMusicFolderTracks")
+            .Produces<IEnumerable<ArtistTrackVM>>(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
+
         group.MapPost("/playback/heartbeat", HeartbeatAsync).RequireAuthorization();
         group.MapPost("/playback/stop", StopPlaybackAsync).RequireAuthorization();
         group.MapGet("/playback/active", GetActivePlaybackAsync).RequireAuthorization()
@@ -965,6 +976,18 @@ public static class MusicEndpoints
     private static async Task<IResult> GetMoodShuffleAsync(string mood, [FromQuery] int? count, ClaimsPrincipal user, IMusicManager manager)
     {
         var tracks = await manager.GetMoodShuffleAsync(mood, user.GetProfileId(), user.GetMusicAccessFilter(), count ?? MusicManager.DefaultMoodTracks);
+        return tracks == null ? Results.NotFound() : Results.Ok(tracks);
+    }
+
+    private static async Task<IResult> GetMusicFolderAsync([FromQuery] Guid? libraryId, [FromQuery] string? path, [FromQuery] int? skip, [FromQuery] int? take, ClaimsPrincipal user, IMusicFolderManager manager)
+    {
+        var folder = await manager.GetFolderAsync(libraryId, path, user.GetProfileId(), user.GetMusicAccessFilter(), skip ?? 0, take ?? MusicFolderManager.DefaultTracks);
+        return folder == null ? Results.NotFound() : Results.Ok(folder);
+    }
+
+    private static async Task<IResult> GetMusicFolderTracksAsync([FromQuery] Guid libraryId, [FromQuery] string? path, [FromQuery] bool? shuffle, [FromQuery] int? count, ClaimsPrincipal user, IMusicFolderManager manager)
+    {
+        var tracks = await manager.GetPlayableTracksAsync(libraryId, path, shuffle ?? false, user.GetProfileId(), user.GetMusicAccessFilter(), count ?? MusicFolderManager.MaxQueue);
         return tracks == null ? Results.NotFound() : Results.Ok(tracks);
     }
 

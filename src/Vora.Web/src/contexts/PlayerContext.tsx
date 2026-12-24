@@ -18,6 +18,7 @@ import {
     type PlayerContextType,
     type PlayerTimeContextType,
 } from './usePlayer';
+import { playerPreferences } from '../utils/playerPreferences';
 import { PlaybackTransportContext, type PlaybackTransportHost } from './usePlaybackTransport';
 import { useMusicResumeSaver } from './useMusicResumeSaver';
 import { useMediaSession } from './useMediaSession';
@@ -39,8 +40,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const [isMinimized, setIsMinimized] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
-    const [volume, setVolumeState] = useState(1);
-    const volumeRef = useRef(1);
+    const [volume, setVolumeState] = useState(playerPreferences.volume);
+    const volumeRef = useRef(volume);
     const [sessionId, setSessionId] = useState<string | null>(null);
 
     const [adminMessage, setAdminMessage] = useState<string | null>(null);
@@ -90,10 +91,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
     const [isFullscreen, setIsFullscreen] = useState(false);
 
-    const [isShuffled, setIsShuffled] = useState(false);
-    const [repeatMode, setRepeatMode] = useState<RepeatMode>('off');
-    const repeatModeRef = useRef<RepeatMode>('off');
-    useEffect(() => { repeatModeRef.current = repeatMode; }, [repeatMode]);
+    const [isShuffled, setIsShuffled] = useState(playerPreferences.shuffle);
+    const isShuffledRef = useRef(isShuffled);
+    const [repeatMode, setRepeatMode] = useState<RepeatMode>(playerPreferences.repeatMode);
+    const repeatModeRef = useRef<RepeatMode>(repeatMode);
     const linearQueueRef = useRef<PlayableMedia[]>([]);
 
     // The listen in progress. It is posted when the track ENDS rather than the
@@ -602,7 +603,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
         let finalItems = items;
         let finalIndex = safeIndex;
-        if (isShuffled) {
+        const isContinuing = startPosition !== undefined;
+        if (isShuffledRef.current && !isContinuing) {
             const head = items[safeIndex];
             const rest = items.filter((_, i) => i !== safeIndex);
             for (let i = rest.length - 1; i > 0; i--) {
@@ -620,7 +622,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (usesNowPlayingScreen(finalItems[finalIndex])) setIsFullscreen(true);
         const first = finalItems[finalIndex];
         playMediaRef.current(startPosition && startPosition > 0 ? { ...first, startPosition } : first);
-    }, [isShuffled]);
+    }, []);
 
     const startRadio = useCallback((seed: RadioSeed, label: string, items: PlayableMedia[]) => {
         if (items.length === 0) return;
@@ -679,41 +681,46 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }, [queueIndex, queue, radioSeed]);
 
     const toggleShuffle = useCallback(() => {
-        setIsShuffled(prev => {
-            const next = !prev;
-            const q = queueRef.current;
-            const idx = queueIndexRef.current;
-            if (q.length === 0) return next;
+        const next = !isShuffledRef.current;
+        isShuffledRef.current = next;
+        setIsShuffled(next);
+        playerPreferences.saveShuffle(next);
 
-            const current = q[idx];
-            if (next) {
-                if (linearQueueRef.current.length === 0) {
-                    linearQueueRef.current = [...q];
-                }
-                const rest = q.filter((_, i) => i !== idx);
-                for (let i = rest.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [rest[i], rest[j]] = [rest[j], rest[i]];
-                }
-                const shuffled = [current, ...rest];
-                setQueue(shuffled);
-                setQueueIndex(0);
-                queueRef.current = shuffled;
-                queueIndexRef.current = 0;
-            } else {
-                const linear = linearQueueRef.current.length > 0 ? linearQueueRef.current : q;
-                const newIdx = Math.max(0, linear.findIndex(i => i.id === current.id));
-                setQueue(linear);
-                setQueueIndex(newIdx);
-                queueRef.current = linear;
-                queueIndexRef.current = newIdx;
+        const q = queueRef.current;
+        const idx = queueIndexRef.current;
+        if (q.length === 0) return;
+
+        const current = q[idx];
+        if (next) {
+            if (linearQueueRef.current.length === 0) {
+                linearQueueRef.current = [...q];
             }
-            return next;
-        });
+            const rest = q.filter((_, i) => i !== idx);
+            for (let i = rest.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [rest[i], rest[j]] = [rest[j], rest[i]];
+            }
+            const shuffled = [current, ...rest];
+            setQueue(shuffled);
+            setQueueIndex(0);
+            queueRef.current = shuffled;
+            queueIndexRef.current = 0;
+        } else {
+            const linear = linearQueueRef.current.length > 0 ? linearQueueRef.current : q;
+            const newIdx = Math.max(0, linear.findIndex(i => i.id === current.id));
+            setQueue(linear);
+            setQueueIndex(newIdx);
+            queueRef.current = linear;
+            queueIndexRef.current = newIdx;
+        }
     }, []);
 
     const cycleRepeatMode = useCallback(() => {
-        setRepeatMode(prev => prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off');
+        const current = repeatModeRef.current;
+        const next = current === 'off' ? 'all' : current === 'all' ? 'one' : 'off';
+        repeatModeRef.current = next;
+        setRepeatMode(next);
+        playerPreferences.saveRepeatMode(next);
     }, []);
 
     const addToQueue = useCallback((items: PlayableMedia[]) => {
@@ -919,6 +926,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const setVolume = useCallback((vol: number) => {
         volumeRef.current = vol;
         setVolumeState(vol);
+        playerPreferences.saveVolume(vol);
         if (videoRef.current) videoRef.current.volume = vol;
     }, []);
 

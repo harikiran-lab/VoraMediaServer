@@ -24,7 +24,7 @@ export function useResumeMusic(serverId?: string) {
         if (!queue || queue.tracks.length === 0) return false;
 
         const source = resumeMusicSource(target);
-        playQueue(queue.tracks.map(track => artistTrackPlayable(track, serverId, source)), queue.index, resumeStart(queue.positionSeconds));
+        playQueue(queue.tracks.map(track => artistTrackPlayable(track, serverId, source)), queue.index, resumeStart(queue.positionSeconds) ?? 0);
         return true;
     }, [serverId, playQueue]);
 }
